@@ -51,9 +51,10 @@ test('role enforcement', async () => {
   assert.ok(pr.body.lines.length > 5);
   assert.ok(pr.body.lines.every((l) => Number.isInteger(l.gross) && Number.isInteger(l.net) && l.explain.length));
   assert.ok(pr.body.lines.some((l) => l.hours.overtime > 0));
+  // (2026-11-29: payroll can ask, but a bank file only ever comes from a finalized run, never a preview on unverified tables.)
   const n = await call('GET', '/v1/payrun/nacha', payroll);
-  assert.equal(n.status, 200);
-  assert.ok(n.body.text.trimEnd().split('\n').every((l) => l.length === 94));
+  assert.equal(n.status, 409);
+  assert.match(n.body.error, /Finalize this pay run first/);
   const shifts = await call('GET', '/v1/shifts', member);
   assert.ok(shifts.body.shifts.every((s) => s.status === 'published' || s.personId === 'p04'));
   const all = await call('GET', '/v1/shifts', manager);

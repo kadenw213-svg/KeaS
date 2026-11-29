@@ -527,8 +527,10 @@ export function registerRun(c) {
     const period = c.parsePeriod(org, query.periodStart, c.lastCompleted(org));
     if (!h.get(`SELECT 1 FROM payruns WHERE org_id = ? AND period_start = ? AND status = 'finalized'`, org.id, period.start)) await c.loadEngine?.(org, period);
     const { lines, deposits, payDate, finalized } = runLines(org, period);
-    // With a pay-run approval set up, a bank file only comes from the finalized run that approval covered.
-    if (!finalized && approvals.configured(org.id, 'payrun')) throw new HttpError(409, 'Pay runs here need approval, so the bank file is available once this run is approved and finalized.');
+    // A bank file moves real money, so it only ever comes from a finalized run (which needs verified tax tables, and the
+    // approval when one is set up), never from a preview (2026-11-29 audit: before, without an approval set up, a
+    // preview on unverified tables could be built into a bank file).
+    if (!finalized) throw new HttpError(409, approvals.configured(org.id, 'payrun') ? 'Pay runs here need approval, so the bank file is available once this run is approved and finalized.' : 'Finalize this pay run first: the bank file only comes from a finalized run.', { fix: 'finalize' });
     const entityId = query.entityId || null;
     const ent = entityId ? h.get('SELECT * FROM legal_entities WHERE id = ? AND org_id = ?', entityId, org.id) : h.get('SELECT * FROM legal_entities WHERE org_id = ? AND bank_enc IS NOT NULL ORDER BY is_default DESC LIMIT 1', org.id);
     if (entityId && !ent) throw new HttpError(404, 'entity not found');

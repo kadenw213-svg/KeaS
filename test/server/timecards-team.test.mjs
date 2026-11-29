@@ -52,6 +52,7 @@ test('pay run: a missing W-4 is a warning; the bank-file error names Org and pay
   app.h.run(`UPDATE legal_entities SET bank_enc = NULL`);
   app.h.run(`UPDATE orgs SET bank = '{}'`);
   const nacha = await call('GET', `/v1/payrun/nacha?periodStart=${run.period.start}`, pay);
+  // (2026-11-29: a preview never makes a bank file at all, so the first thing said is to finalize.)
   assert.equal(nacha.status, 409);
-  assert.match(nacha.body.error, /Org and pay setup → Structure → Legal entities/);
+  assert.match(nacha.body.error, /Finalize this pay run first/);
 });
