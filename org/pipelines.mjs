@@ -483,7 +483,7 @@ export function mountPipelines(core, { R, key = null, opts = {} }) {
     const t0 = now();
     for (const a of h.all("SELECT * FROM org_pl_asks WHERE org_id = ? AND status = 'waiting' ORDER BY created_at LIMIT 200", o.id)) {
       if (!assignedTo(a, me.id)) continue;
-      push('pipeline', `ask:${a.id}`, { title: `Approve: ${a.step || a.pipeline || 'a pipeline step'}`, detail: a.message ? a.message.slice(0, 160) : `${a.pipeline || 'A pipeline'} is waiting for you`, dueAt: a.deadline_at, overdue: !!a.deadline_at && t0 > a.deadline_at, urgency: 2, action: { type: 'pipelineAsk', askId: a.id } });
+      push('pipeline', `ask:${a.id}`, { title: /^approve\b/i.test(a.step) ? a.step : `Approve: ${a.step || a.pipeline || 'a pipeline step'}`, detail: a.message ? a.message.slice(0, 160) : `${a.pipeline || 'A pipeline'} is waiting for you`, dueAt: a.deadline_at, overdue: !!a.deadline_at && t0 > a.deadline_at, urgency: 2, action: { type: 'pipelineAsk', askId: a.id } });
     }
     for (const x of h.all('SELECT * FROM org_pl_todos WHERE org_id = ? AND account_id = ? AND done_at IS NULL ORDER BY created_at LIMIT 100', o.id, me.id))
       push('pipeline', `todo:${x.id}`, { title: x.title, detail: x.detail || 'From a pipeline', dueAt: x.due_at, overdue: !!x.due_at && t0 > x.due_at, urgency: 1, action: { type: 'pipelineTodo', todoId: x.id } });
