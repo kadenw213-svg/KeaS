@@ -329,3 +329,27 @@ isn't an active member gets nothing. Whoever makes a folder gets a `manage` gran
   everything its folders hold, the bin included. On KeaC, the org owner's Kea storage, counted with their own files.
 - People who can see a folder get a `folder` notice (`data: { orgId, folderId, path }`) when a file is added: at most one
   per folder per hour.
+
+## 9. Organization pipelines (KeaS 0.11, KeaC 0.29; `features` has `orgPipelines`)
+Kea's pipelines that belong to an organization (`org/pipelines.mjs`, part of the org engine, so KeaC's hosted orgs
+answer the same). Pipelines always run in Kea on a PC; the server keeps permissions, runner PCs, triggers, the queue,
+assigned checkpoints and notices. Never payroll: bodies go through the payroll guard, and org events carry no pay,
+punch, rate or tax data.
+- **Abilities** (organization-wide): `pipelines.view`, `pipelines.run`, `pipelines.edit`, `pipelines.runner`,
+  `pipelines.notify`. Owner and Admin: all. Manager: view, run, notify. Member: none. Schema 5 gives roles made before
+  the upgrade the same.
+- **Pipelines** are `.keaflow` files in the organization's shared folders. Each save is read for its steps and the
+  saved connections it uses. A version that uses one runs only once someone with `pipelines.runner` approved it (a
+  save by such a person approves itself); events wait meanwhile, and the runner holders are told who changed what.
+- **Runner PCs**: one `main` and one `backup` per organization; the backup gets events only while the main has been
+  quiet for `backupAfterMin` minutes (10).
+- **Routes** (GET and POST only), under `/v1/orgs/:id/pipelines`: `GET` (overview, `can`), `GET runners`,
+  `POST runners/:pc {role: main|backup|null, name}`, `POST settings {backupAfterMin}`, `GET list`,
+  `POST list/:pid/approve {sha256}`, `GET check?folderId&path`, `GET|POST triggers`, `GET|POST triggers/:tid`,
+  `POST triggers/:tid/rotate`, `POST triggers/:tid/remove`, `GET next?runner&wait&max&triggers` (long-poll, 5-minute
+  lease), `POST events/:eid/heartbeat|ack|fail`, `GET runs`, `POST notify {to: {kind: person|role, id}, title,
+  message, todo?}`, `POST todos/:tid/done`, `POST asks`, `GET asks`, `GET asks/:aid?wait`, `POST asks/:aid/decide`,
+  `POST asks/:aid/cancel`.
+- **Public**: org webhooks `POST /h/o<26>/<secret>` and Kea forms `/f/o<26>` (a person's ids have no `o`).
+- **To-do box** (`/v1/todo`): kind `pipeline`, actions `pipelineAsk {askId}`, `pipelineTodo {todoId}`,
+  `pipelineVersions`. An older Kea shows them without a tap action.

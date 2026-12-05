@@ -60,7 +60,9 @@ export const SETUP_FILE = 'setup.secret';
 const LEGACY_ROUTE = /^\/v1\/(auth\/(register|login|google|oauth|reset\/.*|token)|keys|terms(\/.*)?|me\/(password|totp\/.*|delete|export|verify\/.*|consent(\/.*)?|leaderboard|phone|birth-year)|consent\/.*|hosting(\/.*)?|classes(\/.*)?|invites\/.*|join|class-sessions\/.*|calendar|sets\/.*|course-sections\/.*|course-files?|scan(\/.*)?|support)$/;
 export const LEGACY_MESSAGE = 'Your Kea accounts are still here. Move them to your Kea account server, then this PC becomes your organization’s server.';
 // folders: shared work folders (org/folders.mjs; /v1/orgs/:id/folders and their files).
-const FEATURES = ['passes', 'orgs', 'orgRoles', 'orgClock', 'payCodes', 'payCodeRates', 'stubs', 'files', 'folders'];
+// orgPipelines (0.11): organization pipelines (org/pipelines.mjs): /v1/orgs/:id/pipelines/*, org webhooks /h/o… and
+// Kea forms /f/o…, runner PCs (main + backup), approvals, notices. Kea shows "needs a newer server" without it.
+const FEATURES = ['passes', 'orgs', 'orgRoles', 'orgClock', 'payCodes', 'payCodeRates', 'stubs', 'files', 'folders', 'orgPipelines'];
 
 class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
 const bad = (m, extra) => { throw new HttpError(400, m, extra); };
@@ -566,6 +568,8 @@ export function createHub({
 
   // ================= request handling =================
   const clientOf = (req) => clientAddress(req.headers, req.socket.remoteAddress, ipHeader);
+  /** Where this server is reached (for webhook and form links): the operator's publicUrl setting, else the address the app used. */
+  const publicOrigin = (req) => getSetting('publicUrl', null) || `${req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').startsWith('https') ? 'https' : 'http'}://${String(req.headers.host || 'localhost').replace(/[^\w.:[\]-]/g, '')}`;
   async function handleApi(req, res) {
     const t0 = Date.now();
     const from = clientOf(req);
@@ -574,6 +578,8 @@ export function createHub({
     const url = new URL(req.url, 'http://localhost');
     if (req.method !== 'PUT' || !/\/files\//.test(url.pathname)) { const tm = setTimeout(() => { if (!req.complete) req.socket.destroy(); }, 30_000); tm.unref?.(); res.once('close', () => clearTimeout(tm)); }
     let status = 200, payload;
+    // An organization's webhooks and Kea forms (org/pipelines.mjs): public, with their own checks and limits.
+    if ((url.pathname.startsWith('/h/') || url.pathname.startsWith('/f/')) && (await orgEngine.pipelines.handlePublic(req, res, url, from)) !== false) { hlog.request(req.method, url.pathname.startsWith('/h/') ? '/h/:id' : '/f/:id', res.statusCode, Date.now() - t0); return; }
     // An app that says it's older than this server serves gets 426 and where to update, never a half-working answer
     // (the health check still answers, so it can see why). An app that doesn't say its version is served as before.
     if (url.pathname !== '/v1/health') {
@@ -599,7 +605,9 @@ export function createHub({
       // (Browsers don't get in: KeaS is used from Kea and the KeaS app, which send no Origin of another site.)
       const site = req.headers['sec-fetch-site'];
       if (req.method !== 'GET' && site && site !== 'same-origin' && site !== 'none') forbidden('Cross-site request refused.');
-      const ctx = { params, body: {}, query: Object.fromEntries(url.searchParams), ip: from.ip, ipKey: ipBucket(from.ip), client: String(req.headers['x-kea-client'] || req.headers['user-agent'] || '').slice(0, 120), token: bearer };
+      const ctx = { params, body: {}, query: Object.fromEntries(url.searchParams), ip: from.ip, ipKey: ipBucket(from.ip), client: String(req.headers['x-kea-client'] || req.headers['user-agent'] || '').slice(0, 120), token: bearer,
+        // (For long-polls: the runner PC's wait ends when its connection does. origin: the address webhook links use.)
+        gone: () => req.socket.destroyed || res.destroyed, onClose: (fn) => res.once('close', fn), origin: publicOrigin(req) };
       if (r.auth) {
         const s = liveSession(bearer);
         if (!s) throw new HttpError(401, bearer ? 'Your sign-in here ended. Kea signs in again with your Kea account.' : 'Sign in first.');
@@ -803,6 +811,7 @@ export function createHub({
     refreshReleases: () => releases.refresh(),
     close() {
       clearInterval(sweep);
+      orgEngine.pipelines.close();
       releases.stop();
       keac.stop();
       hlog.close();

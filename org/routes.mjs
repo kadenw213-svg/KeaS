@@ -149,6 +149,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     });
     const legacy = core.legacyFor(o.id, me.id);
     audit(me.id, pending ? 'org.join_request' : 'org.join', o.id, { role: legacy, roleId: role.id, pending, emailVerified: !unverified }, ip);
+    if (!pending) core.emitEvent(o.id, 'member.joined', { person: me.id, name: core.profilesOf([me.id]).get(me.id)?.name ?? null, role: role.name ?? legacy });
     if (pending) tellApprovers(o, me, who, cd.department_id ?? null, !unverified);
     return { org: orgOut(o, memberRow(o.id, me.id)), alreadyMember: false, pending, ...(pending ? { emailVerified: !unverified, message: 'Request sent. Your manager approves it.' } : {}) };
   });
@@ -300,6 +301,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     if (body.approve === false) tx(() => { h.run('DELETE FROM org_role_assignments WHERE org_id = ? AND account_id = ?', o.id, t.account_id); h.run('DELETE FROM org_members WHERE org_id = ? AND account_id = ?', o.id, t.account_id); });
     else h.run("UPDATE org_members SET status = 'active' WHERE org_id = ? AND account_id = ?", o.id, t.account_id);
     audit(me.id, body.approve === false ? 'org.join_deny' : 'org.join_approve', o.id, { account: t.account_id }, ip);
+    if (body.approve !== false) core.emitEvent(o.id, 'member.joined', { person: t.account_id, name: core.profilesOf([t.account_id]).get(t.account_id)?.name ?? null, approvedBy: core.profilesOf([me.id]).get(me.id)?.name ?? null });
     if (body.approve === false) notify(t.account_id, 'org', `${o.name} didn’t approve your request to join`, 'Ask someone there for a new join code if you think this was a mistake.', { data: { orgId: o.id, approved: false } });
     else notify(t.account_id, 'org', `You’re in: ${o.name}`, 'Your request to join was approved. It’s in Work mode now.', { data: { orgId: o.id, approved: true } });
     return { ok: true };
@@ -403,6 +405,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     if (core.isOwner(o.id, t.account_id) && core.ownersOf(o.id).length < 2) bad('Make someone else an owner first.');
     removeMember(o.id, t.account_id);
     audit(me.id, 'org.member_remove', o.id, { account: t.account_id }, ip);
+    core.emitEvent(o.id, 'member.left', { person: t.account_id, name: core.profilesOf([t.account_id]).get(t.account_id)?.name ?? null, removed: true });
     return { ok: true };
   });
   function removeMember(oid, aid) {
@@ -424,6 +427,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     if (core.isOwner(o.id, me.id) && core.ownersOf(o.id).length < 2) bad('You are the only owner. Make someone else an owner first.');
     removeMember(o.id, me.id);
     audit(me.id, 'org.leave', o.id, null, ip);
+    core.emitEvent(o.id, 'member.left', { person: me.id, name: core.profilesOf([me.id]).get(me.id)?.name ?? null, removed: false });
     return { ok: true };
   });
 
@@ -665,6 +669,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     x.need('certs.manage', tm.department_id ?? null);
     const cid = issueCert(o, aid, V.str(body.typeId, 'Certification', { min: 1, max: 80 }), date(body.issuedOn ?? today(tz), 'Issued'), date(body.expiresOn, 'Expires', { optional: true }), me.id, 'manual', null, V.str(body.note, 'Note', { optional: true, max: 300 }));
     audit(me.id, 'org.cert_add', o.id, { account: aid }, ip);
+    core.emitEvent(o.id, 'cert.added', { person: aid, name: core.profilesOf([aid]).get(aid)?.name ?? null, cert: h.get('SELECT name FROM org_cert_types WHERE id = (SELECT type_id FROM org_certs WHERE id = ?)', cid)?.name ?? null, expires: body.expiresOn ?? null });
     return { status: 201, body: { cert: certOut(h.get('SELECT * FROM org_certs WHERE id = ?', cid), tz, typesMap(o.id)) } };
   });
   OR('POST', '/v1/orgs/:id/certs/:cid/delete', ({ me, params, ip }) => {
@@ -768,6 +773,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
       }
     });
     audit(me.id, 'org.class_assign', o.id, { class: c.class_id, count: n }, ip);
+    core.emitEvent(o.id, 'class.assigned', { class: c.class_id, people: n });
     return { assigned: n, class: orgClassOut(orgClassRow(o.id, c.class_id), x) };
   });
   OR('POST', '/v1/orgs/:id/classes/:cid/complete', ({ me, params, body, ip }) => {
@@ -933,6 +939,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
       body.allowChanges == null ? (prev ? prev.allow_changes : 1) : V.bool(body.allowChanges, 'Change requests') ? 1 : 0, me.id, now());
     if (body.open === true) openForm(o, fid);
     audit(me.id, 'org.form_create', o.id, { form: fid, copied: prev?.id ?? null }, ip);
+    core.emitEvent(o.id, 'form.created', { form: fid, title: h.get('SELECT title FROM org_forms WHERE id = ?', fid)?.title ?? null, by: core.profilesOf([me.id]).get(me.id)?.name ?? null });
     return { status: 201, body: { form: formOut(formRow(o.id, fid)) } };
   });
   const openForm = (o, fid) => {
@@ -1367,6 +1374,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
       : h.run("UPDATE org_shifts SET status = 'published' WHERE schedule_id = ? AND status = 'draft' AND account_id IS NOT NULL AND department_id IN (SELECT value FROM json_each(?))", sc.id, JSON.stringify(where));
     h.run("UPDATE org_schedules SET status = 'published', published_at = ? WHERE id = ?", now(), sc.id);
     audit(me.id, 'org.schedule_publish', o.id, { schedule: sc.id, shifts: Number(r.changes), overBudget: over.length }, ip);
+    core.emitEvent(o.id, 'schedule.published', { schedule: sc.id, title: sc.title ?? null, from: sc.period_start, to: sc.period_end, shifts: Number(r.changes) });
     return { published: Number(r.changes), schedule: schedOut(schedRow(o.id, sc.id)) };
   });
 
@@ -1485,6 +1493,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     const wid = id();
     h.run('INSERT INTO org_swaps (id,org_id,shift_id,from_account,to_account,note,created_at) VALUES (?,?,?,?,?,?,?)', wid, o.id, sh.id, me.id, to, V.str(body.note, 'Note', { optional: true, max: 300 }), now());
     audit(me.id, 'org.swap_offer', o.id, { swap: wid }, ip);
+    core.emitEvent(o.id, 'swap.offered', { swap: wid, person: me.id, name: core.profilesOf([me.id]).get(me.id)?.name ?? null, date: sh.date ?? null, offeredTo: to ? core.profilesOf([to]).get(to)?.name ?? null : null });
     return { status: 201, body: { swap: swapOut(h.get('SELECT * FROM org_swaps WHERE id = ?', wid), names(o.id), posNames(o.id)) } };
   });
   OR('GET', '/v1/orgs/:id/swaps', ({ me, params }) => {
@@ -1712,6 +1721,9 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
         if (!inAudience(o, p, me.id) || h.get('SELECT 1 FROM org_policy_acks WHERE policy_id = ? AND account_id = ?', p.id, me.id)) continue;
         push('ack', p.id, { title: `Read and acknowledge: ${p.title}`, detail: p.due_on ? `By ${p.due_on}` : 'Needs your acknowledgment', dueAt: p.due_on ? endOfDay(p.due_on, o.tz) : null, overdue: !!p.due_on && td > p.due_on, urgency: 1, action: { type: 'ack', policyId: p.id } });
       }
+
+      // Modules mounted after the routes (pipelines: approvals waiting for me, pipeline to-dos).
+      for (const extra of core.todoExtras) { try { extra(o, me, push, may); } catch (e) { console.error(e); } }
 
       if (!mgr) continue;
       // Managers: forms with people missing, approvals waiting, budget warnings, staff with expired certs.

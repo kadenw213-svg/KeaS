@@ -304,8 +304,8 @@ test('upgrading a schema 3 database: the folder tables arrive, Admin roles gain 
   db.exec("INSERT INTO org_roles (id,org_id,name,abilities,template,created_at) VALUES ('r-custom','o1','Front desk','[\"people.view\"]',0,1)");
   const report = migrateOrg(db, { now: 3 });
   assert.equal(report.to, ORG_SCHEMA_VERSION);
-  assert.equal(ORG_SCHEMA_VERSION, 4);
-  assert.equal(db.prepare("SELECT value FROM org_meta WHERE key = 'schema'").get().value, '4');
+  assert.equal(ORG_SCHEMA_VERSION, 5);
+  assert.equal(db.prepare("SELECT value FROM org_meta WHERE key = 'schema'").get().value, '5');
   for (const t of ['org_folders', 'org_folder_access', 'org_folder_files']) assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t), t);
   assert.ok(JSON.parse(db.prepare('SELECT abilities FROM org_roles WHERE id = ?').get(adminId).abilities).includes('folders.manage'));
   assert.deepEqual(JSON.parse(db.prepare("SELECT abilities FROM org_roles WHERE id = 'r-custom'").get().abilities), ['people.view'], 'custom roles untouched');

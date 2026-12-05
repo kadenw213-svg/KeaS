@@ -81,7 +81,7 @@ const fmtSize = (b) => (b >= 1024 ** 3 ? `${Math.round((b / 1024 ** 3) * 10) / 1
  * phase 'start' (before anything is read or sent; for GET the file's size, for PUT what it announced or 0),
  * 'arrived' (PUT: the whole body is here) and 'saved' (PUT: it's stored); it throws to refuse.
  */
-export function mountFolders(core, { R, folderDir, folderQuota = null, limits = {}, check = null }) {
+export function mountFolders(core, { R, folderDir, folderQuota = null, limits = {}, check = null, onSaved = null, onDeleted = null }) {
   const { h, now, audit, notify, identity, V, HttpError, bad, forbidden, notFound, tx, asOrg, J } = core;
   const maxFileBytes = limits.maxFileBytes ?? 64 * 1024 ** 2;
   const maxFilesPerFolder = limits.maxFilesPerFolder ?? 20_000;
@@ -396,6 +396,7 @@ export function mountFolders(core, { R, folderDir, folderQuota = null, limits = 
       tx(() => { h.run('DELETE FROM org_folder_files WHERE folder_id = ? AND path = ?', f.id, path); bump(f.id); });
       await rm(blobPath(oid, row.blob), { force: true });
       audit(x.who.id, 'folder.file_delete', f.id, { orgId: oid, path }, null);
+      try { onDeleted?.({ orgId: oid, folderId: f.id, path }); } catch (e) { console.error(e); }
       return answer(res, 200, { ok: true });
     }
     // PUT
@@ -451,6 +452,9 @@ export function mountFolders(core, { R, folderDir, folderQuota = null, limits = 
       if (row) await rm(blobPath(oid, row.blob), { force: true });
       try { hook('saved', size); } catch {}
       if (!row) { try { tellAboutNewFile(x, folderRow(oid, f.id) ?? f, path); } catch (e) { console.error(e); } }
+      // (Pipelines read a saved .keaflow file for what it uses: ./pipelines.mjs onFileSaved. A new file is an org event.)
+      try { onSaved?.({ orgId: oid, folderId: f.id, path, file: join(dir, blob), size, sha256: hash, by: x.who.id, isNew: !row }); } catch (e) { console.error(e); }
+      if (!row) core.emitEvent(oid, 'file.added', { folder: f.name, folderId: f.id, path, file: path.split('/').pop(), by: x.who.name || null });
       return answer(res, row ? 200 : 201, { path, version, size, sha256: hash, claude: latest.claude == null ? !!f.claude : !!latest.claude }, { etag: `"${version}"` });
     } catch (e) { await rm(tmp, { force: true }).catch(() => {}); throw e; }
     finally {

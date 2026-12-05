@@ -45,21 +45,36 @@ export const ABILITIES = {
   'clock.self': 'Clock in and out, and ask for missed punches to be fixed',
   'timeoff.request': 'Ask for time off',
   'folders.manage': 'Manage every shared folder: who can see and change it, Claude, deleting it',
+  // Pipelines (org/pipelines.mjs): Kea's automations saved in the organization's shared folders. Never payroll.
+  'pipelines.view': 'See the organization’s pipelines, their runs and the PCs that run them',
+  'pipelines.run': 'Start the organization’s pipelines and answer their checkpoints',
+  'pipelines.edit': 'Make and change the organization’s pipeline triggers (webhooks, forms, organization events) and see their links',
+  'pipelines.runner': 'Run the organization’s pipelines on a PC, use that PC’s saved connections in them, and approve pipeline changes that use them',
+  'pipelines.notify': 'Let pipelines send Kea notifications and to-dos to people in the organization',
 };
 export const ABILITY_LIST = Object.keys(ABILITIES);
 /** Abilities about yourself only: a department scope means nothing for them. */
 export const SELF_ABILITIES = new Set(['clock.self', 'timeoff.request']);
 /** Abilities that only make sense for the whole organization (a department-scoped grant of one never counts). */
-export const ORG_ONLY = new Set(['roles.manage', 'structure.edit', 'settings.edit', 'certs.types', 'paycodes.manage', 'folders.manage']);
+/** The pipeline abilities (all organization-wide: a pipeline belongs to no department). */
+export const PIPELINE_ABILITIES = ['pipelines.view', 'pipelines.run', 'pipelines.edit', 'pipelines.runner', 'pipelines.notify'];
+export const ORG_ONLY = new Set(['roles.manage', 'structure.edit', 'settings.edit', 'certs.types', 'paycodes.manage', 'folders.manage', ...PIPELINE_ABILITIES]);
 /** Abilities added after KeaS 0.5's fixed roles: they don't change which 0.5 role name someone counts as (legacyRole). */
-const NOT_LEGACY = new Set(['folders.manage']);
+const NOT_LEGACY = new Set(['folders.manage', ...PIPELINE_ABILITIES]);
 
 const MEMBER = ['clock.self', 'timeoff.request'];
 const MANAGER = [...MEMBER, 'people.view', 'people.approve', 'people.verify', 'people.edit', 'people.remove', 'codes.make', 'budgets.view',
   'certs.manage', 'classes.manage', 'forms.manage', 'schedule.view', 'schedule.edit', 'schedule.publish', 'swaps.decide', 'policies.manage',
-  'timecards.view', 'timecards.approve', 'timeoff.decide'];
+  'timecards.view', 'timecards.approve', 'timeoff.decide', 'pipelines.view', 'pipelines.run', 'pipelines.notify'];
 const ADMIN = [...MANAGER, 'people.birthdate', 'roles.assign', 'roles.manage', 'structure.edit', 'settings.edit', 'rates.view', 'rates.assign',
-  'paycodes.manage', 'paycodes.assign', 'budgets.costs', 'budgets.edit', 'certs.types', 'folders.manage'];
+  'paycodes.manage', 'paycodes.assign', 'budgets.costs', 'budgets.edit', 'certs.types', 'folders.manage', 'pipelines.edit', 'pipelines.runner'];
+/** What each template gained in a schema version (org/schema.mjs gives roles made before the upgrade the same). */
+export const TEMPLATE_GAINS = [
+  [3, 'admin', ['paycodes.manage', 'paycodes.assign']],
+  [4, 'admin', ['folders.manage']],
+  [5, 'admin', PIPELINE_ABILITIES],
+  [5, 'manager', ['pipelines.view', 'pipelines.run', 'pipelines.notify']],
+];
 /** The templates, highest first. `key` is how KeaS 0.5 named the role (Kea 0.70 still reads and sends it). */
 export const TEMPLATES = [
   { key: 'owner', name: 'Owner', abilities: ABILITY_LIST },

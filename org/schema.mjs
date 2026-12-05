@@ -9,9 +9,9 @@
 // People are keyed by their Kea account id (account_id). Names and emails come from the sign-in system (the
 // identity adapter), never from these tables, so the same engine works with the Kea Hub's accounts or with passes.
 import { randomUUID } from 'node:crypto';
-import { TEMPLATES, roleAbilities } from './roles.mjs';
+import { TEMPLATES, TEMPLATE_GAINS, roleAbilities } from './roles.mjs';
 
-export const ORG_SCHEMA_VERSION = 4;
+export const ORG_SCHEMA_VERSION = 5;
 
 export const ORG_SCHEMA = `
 CREATE TABLE IF NOT EXISTS org_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -278,6 +278,54 @@ CREATE TABLE IF NOT EXISTS org_import_map (
   org_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, src_id TEXT NOT NULL, dst_id TEXT NOT NULL,
   PRIMARY KEY (org_id, source, kind, src_id)
 );
+-- Pipelines (org/pipelines.mjs, schema 5). Never payroll: nothing here holds pay, punches, rates or tax data.
+-- The PCs that run an organization's pipelines: one main and one backup (id: the PC's own id from Kea).
+CREATE TABLE IF NOT EXISTS org_pl_runners (
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, id TEXT NOT NULL, account_id TEXT NOT NULL,
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('main','backup')), app_version TEXT, last_seen INTEGER,
+  created_at INTEGER NOT NULL, PRIMARY KEY (org_id, id)
+);
+-- A pipeline file saved in one of the organization's shared folders, with what it uses and the approved version.
+CREATE TABLE IF NOT EXISTS org_pl_pipelines (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, folder_id TEXT NOT NULL, path TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '', sha256 TEXT, nodes TEXT NOT NULL DEFAULT '[]', connections TEXT NOT NULL DEFAULT '[]',
+  changed_by TEXT, changed_at INTEGER, approved_sha TEXT, approved_nodes TEXT, approved_by TEXT, approved_at INTEGER,
+  UNIQUE (folder_id, path)
+);
+CREATE INDEX IF NOT EXISTS org_pl_pipelines_org ON org_pl_pipelines(org_id);
+-- A trigger answered by this server for the organization: a webhook, a Kea form or an organization event.
+CREATE TABLE IF NOT EXISTS org_pl_triggers (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('webhook','kea_form','org_event')), pipeline_id TEXT, title TEXT NOT NULL DEFAULT '',
+  config TEXT NOT NULL DEFAULT '{}', secret_hash TEXT, status TEXT NOT NULL DEFAULT 'paused' CHECK (status IN ('active','paused')),
+  catch_up TEXT NOT NULL DEFAULT 'each', expire_ms INTEGER NOT NULL DEFAULT 604800000, created_by TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_event_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS org_pl_triggers_org ON org_pl_triggers(org_id);
+CREATE TABLE IF NOT EXISTS org_pl_events (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL, trigger_id TEXT NOT NULL REFERENCES org_pl_triggers(id) ON DELETE CASCADE,
+  dedupe_key TEXT, payload BLOB, status TEXT NOT NULL CHECK (status IN ('queued','claimed','done','failed','expired')),
+  claimed_by TEXT, lease_until INTEGER, attempts INTEGER NOT NULL DEFAULT 0, error TEXT, summary TEXT,
+  received_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, finished_at INTEGER, UNIQUE (trigger_id, dedupe_key)
+);
+CREATE INDEX IF NOT EXISTS org_pl_events_status ON org_pl_events(org_id, status, received_at);
+-- A checkpoint assigned to a person or a role: the run on the runner PC waits for their decision.
+CREATE TABLE IF NOT EXISTS org_pl_asks (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, pipeline TEXT NOT NULL DEFAULT '',
+  step TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '', rows TEXT NOT NULL DEFAULT '[]', each INTEGER NOT NULL DEFAULT 1,
+  to_kind TEXT NOT NULL CHECK (to_kind IN ('person','role')), to_id TEXT NOT NULL,
+  deadline_at INTEGER, fallback TEXT NOT NULL DEFAULT 'remind' CHECK (fallback IN ('remind','reassign','reject')),
+  fallback_kind TEXT, fallback_id TEXT, reminded INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','decided','cancelled')),
+  decision TEXT, decided_by TEXT, decided_at INTEGER, why TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS org_pl_asks_org ON org_pl_asks(org_id, status);
+-- A to-do a pipeline gave someone (Notify a person or role, "Add a to-do for them").
+CREATE TABLE IF NOT EXISTS org_pl_todos (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, account_id TEXT NOT NULL,
+  title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', due_at INTEGER, created_by TEXT, created_at INTEGER NOT NULL, done_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS org_pl_todos_account ON org_pl_todos(account_id, done_at);
 `;
 
 const cols = (db, table) => db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => c.name);
@@ -372,16 +420,19 @@ export function migrateOrg(db, { now = Date.now() } = {}) {
   } else {
     db.prepare("INSERT INTO org_meta (key,value) VALUES ('schema',?) ON CONFLICT(key) DO NOTHING").run(String(ORG_SCHEMA_VERSION));
   }
-  // Abilities the Admin template gained in a version (the Owner template has every ability anyway): version 3 the pay
-  // code abilities, version 4 managing shared folders. An Admin role made before gets them on the upgrade.
-  const ADMIN_GAINS = [[3, ['paycodes.manage', 'paycodes.assign']], [4, ['folders.manage']]];
+  // Abilities a template gained in a version (the Owner template has every ability anyway): version 3 the pay code
+  // abilities, version 4 managing shared folders, version 5 pipelines (roles.mjs TEMPLATE_GAINS). A template role made
+  // before gets them on the upgrade.
   if ((verBefore && verBefore < ORG_SCHEMA_VERSION) || legacy) {
-    const add = ADMIN_GAINS.filter(([v]) => legacy || verBefore < v).flatMap(([, a]) => a);
-    for (const r of db.prepare("SELECT id, abilities FROM org_roles WHERE template_key = 'admin'").all()) {
-      let have; try { have = JSON.parse(r.abilities); } catch { have = []; }
-      if (!Array.isArray(have)) have = [];
-      const next = [...new Set([...have, ...add])];
-      if (next.length !== have.length) db.prepare('UPDATE org_roles SET abilities = ? WHERE id = ?').run(JSON.stringify(next), r.id);
+    for (const key of ['admin', 'manager']) {
+      const add = TEMPLATE_GAINS.filter(([v, k]) => k === key && (legacy || verBefore < v)).flatMap(([, , a]) => a);
+      if (!add.length) continue;
+      for (const r of db.prepare('SELECT id, abilities FROM org_roles WHERE template_key = ?').all(key)) {
+        let have; try { have = JSON.parse(r.abilities); } catch { have = []; }
+        if (!Array.isArray(have)) have = [];
+        const next = [...new Set([...have, ...add])];
+        if (next.length !== have.length) db.prepare('UPDATE org_roles SET abilities = ? WHERE id = ?').run(JSON.stringify(next), r.id);
+      }
     }
     db.prepare("UPDATE org_meta SET value = ? WHERE key = 'schema'").run(String(ORG_SCHEMA_VERSION));
   }

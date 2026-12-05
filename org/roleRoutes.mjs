@@ -115,6 +115,7 @@ export function mountRoleRoutes(core, { R, deptRow }) {
     }
     tx(() => core.grant(x.o.id, t.account_id, r.id, scope, me.id));
     audit(me.id, 'org.role_assign', x.o.id, { account: t.account_id, role: r.id, scope: scope ?? 'org' }, ip);
+    core.emitEvent(x.o.id, 'role.changed', { person: t.account_id, name: core.profilesOf([t.account_id]).get(t.account_id)?.name ?? null, role: r.name, roleId: r.id, change: 'given', by: core.profilesOf([me.id]).get(me.id)?.name ?? null });
     return out(x, t.account_id);
   });
   R('POST', '/v1/orgs/:id/members/:aid/roles/:rid/delete', ({ me, params, ip }) => {
@@ -129,6 +130,7 @@ export function mountRoleRoutes(core, { R, deptRow }) {
       core.keepARole(x.o.id, t.account_id, me.id);
     });
     audit(me.id, 'org.role_unassign', x.o.id, { account: t.account_id, role: r.id }, ip);
+    core.emitEvent(x.o.id, 'role.changed', { person: t.account_id, name: core.profilesOf([t.account_id]).get(t.account_id)?.name ?? null, role: r.name, roleId: r.id, change: 'taken away', by: core.profilesOf([me.id]).get(me.id)?.name ?? null });
     return out(x, t.account_id);
   });
 }

@@ -274,6 +274,8 @@ export function mountClock(core, { R, rulesFor, date, list }) {
     const tid = id();
     h.run("INSERT INTO org_time_off (id,org_id,account_id,kind,start_date,end_date,hours,status,created_at) VALUES (?,?,?,?,?,?,?,'pending',?)", tid, o.id, me.id, kind, start, end, hours, now());
     audit(me.id, 'org.timeoff_request', o.id, { request: tid }, ip);
+    // (Org event: who, which kind and which days only. Never hours or pay.)
+    core.emitEvent(o.id, 'timeoff.requested', { request: tid, person: me.id, name: core.profilesOf([me.id]).get(me.id)?.name ?? null, kind, start, end });
     return { status: 201, body: { timeOff: timeOffOut(timeOffRow(o.id, tid)) } };
   });
   R('POST', '/v1/orgs/:id/time-off/:tid/cancel', ({ me, params, ip }) => {

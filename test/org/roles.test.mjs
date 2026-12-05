@@ -23,6 +23,8 @@ test('every ability belongs to the same lowest role that could do it in KeaS 0.5
     'paycodes.manage': 'admin', 'paycodes.assign': 'admin',
     // (New in schema 4: managing every shared folder, given to Admin.)
     'folders.manage': 'admin',
+    // (New in schema 5: pipelines. Managers see, start and notify; admins also edit triggers and run PCs.)
+    'pipelines.view': 'manager', 'pipelines.run': 'manager', 'pipelines.notify': 'manager', 'pipelines.edit': 'admin', 'pipelines.runner': 'admin',
   };
   assert.deepEqual(Object.keys(min).sort(), [...ABILITY_LIST].sort(), 'every ability is listed here');
   for (const a of ABILITY_LIST) for (const k of KEYS) assert.equal(can(as(k), a, null), RANK[k] >= RANK[min[a]], `${k} ${a}`);

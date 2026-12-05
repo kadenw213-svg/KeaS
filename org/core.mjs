@@ -6,7 +6,7 @@ import { localDate } from '../server/lib/time.mjs';
 import { ABILITIES, effective, can, outranks, legacyRole, abilitiesOut, roleAbilities } from './roles.mjs';
 import { seedTemplates } from './schema.mjs';
 
-const TODO_KINDS = ['availability', 'cert', 'class', 'swap', 'ack', 'missing', 'approvals', 'budget', 'drafts', 'staffcerts', 'timecards', 'timeoff'];
+const TODO_KINDS = ['availability', 'cert', 'class', 'swap', 'ack', 'missing', 'approvals', 'budget', 'drafts', 'staffcerts', 'timecards', 'timeoff', 'pipeline'];
 export const ORG_DEFAULTS = {
   autoApproveJoins: false,
   swapNeedsApproval: true,
@@ -114,6 +114,15 @@ export function makeCore({ h, now, audit, notify, identity, kit }) {
   /** The 0.5 role name for someone, active or still waiting (for a waiting person: what they'd be once approved). */
   const legacyFor = (oid, aid, all = null, tree = null) => legacyRole(all ? all.get(aid) ?? NOBODY : effective(grantsOf(oid, aid), tree ?? deptTree(oid)));
 
+  // ---------- organization events (./pipelines.mjs) ----------
+  // emitEvent(orgId, kind, data) sits beside audit() where something useful (never payroll) happens; listeners
+  // (pipelines' org-event triggers) get it. A listener's failure never stops the action that emitted it.
+  const eventListeners = [];
+  const onEvent = (fn) => { eventListeners.push(fn); };
+  const emitEvent = (oid, kind, data) => { for (const fn of eventListeners) { try { fn(oid, kind, data); } catch (e) { console.error(e); } } };
+  /** More to-do items (todoFor(org, me, push, may)), from modules mounted after the routes. */
+  const todoExtras = [];
+
   const deny = (ability) => forbidden(`Your role here doesn’t allow this. It needs: ${(ABILITIES[ability] || ability).replace(/^./, (c) => c.toLowerCase())}.`);
 
   /**
@@ -164,6 +173,6 @@ export function makeCore({ h, now, audit, notify, identity, kit }) {
   return {
     h, now, audit, notify, identity, kit, HttpError, V, bad, forbidden, notFound, tx, id, J, today, orgSettings, loadOrg, memberRow,
     deptTree, subtree, asRole, roleOut, templateRole, roleRow, grantsOf, effOf, effAll, effWith, effAfter, ownersOf, isOwner, grant, keepARole,
-    assignmentsOut, legacyFor, asOrg, profilesOf, membersOf, withProfile, memberWithProfile, names, positionsOf, abilitiesOut, outranks, NOBODY, deny,
+    assignmentsOut, legacyFor, asOrg, profilesOf, onEvent, emitEvent, todoExtras, membersOf, withProfile, memberWithProfile, names, positionsOf, abilitiesOut, outranks, NOBODY, deny,
   };
 }

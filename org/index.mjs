@@ -31,15 +31,17 @@ import { importServerOrg } from './import.mjs';
 import { dataKeyFrom, makeRateSealer, makePayLogic, mountPayCodes } from './paycodes.mjs';
 import { mountStubs } from './stubs.mjs';
 import { mountFolders } from './folders.mjs';
+import { mountPipelines } from './pipelines.mjs';
 
 export { ABILITIES, ABILITY_LIST, TEMPLATES } from './roles.mjs';
 export { ORG_SCHEMA, ORG_SCHEMA_VERSION, migrateOrg } from './schema.mjs';
 export { staticIdentity, passIdentity } from './identity.mjs';
 export { OrgHttpError } from './kit.mjs';
 export { dataKeyFrom } from './paycodes.mjs';
+export { ORG_EVENTS, ORG_HOOK_ID, analyzeFlow } from './pipelines.mjs';
 export { FOLDER_FILE_URL, matchFolderFile, checkFolderPath, ACCESS_LEVELS, FOLDER_KEEP_DAYS } from './folders.mjs';
 
-export function mountOrg({ R, h, now = () => Date.now(), audit = () => {}, notify = () => {}, identity, O = null, operator = null, classes = false, kit = {}, dataKey = null, folderDir = null, folderQuota = null, folderLimits = {}, folderCheck = null }) {
+export function mountOrg({ R, h, now = () => Date.now(), audit = () => {}, notify = () => {}, identity, O = null, operator = null, classes = false, kit = {}, dataKey = null, folderDir = null, folderQuota = null, folderLimits = {}, folderCheck = null, pipelines: pipelineOpts = {} }) {
   if (!identity?.who || !identity?.profiles) throw new Error('mountOrg needs an identity adapter (org/identity.mjs).');
   const HttpError = kit.HttpError ?? OrgHttpError;
   const fullKit = {
@@ -58,7 +60,12 @@ export function mountOrg({ R, h, now = () => Date.now(), audit = () => {}, notif
   mountRoleRoutes(core, { R: main.OR, deptRow: main.deptRow });
   const clock = mountClock(core, { R: main.OR, rulesFor: main.rulesFor, date: main.date, list: main.list });
   // (Pay code routes carry rates, so they go through the guard with rates allowed; SSNs and bank details still never.)
-  const folderFiles = folderDir ? mountFolders(core, { R: main.OR, folderDir, folderQuota, limits: folderLimits, check: folderCheck }) : null;
+  // Organization pipelines (./pipelines.mjs): routes, the queue for the runner PCs, org events (core.emitEvent, beside
+  // audit()), assigned checkpoints and notices. Pipeline files are read as they're saved in shared folders.
+  const pipelines = mountPipelines(core, { R: main.OR, key, opts: pipelineOpts });
+  core.onEvent(pipelines.emitEvent);
+  core.todoExtras.push(pipelines.todoFor);
+  const folderFiles = folderDir ? mountFolders(core, { R: main.OR, folderDir, folderQuota, limits: folderLimits, check: folderCheck, onSaved: pipelines.onFileSaved, onDeleted: pipelines.onFileDeleted }) : null;
   const payCodes = mountPayCodes(core, { R: (m, p, fn, o) => main.OR(m, p, fn, { ...o, rates: true }), Rplain: main.OR, deptRow: main.deptRow, positionRow: main.positionRow, clock });
 
   /** Organizations where this account is the only owner and others are still members (it can't go yet). */
@@ -90,6 +97,9 @@ export function mountOrg({ R, h, now = () => Date.now(), audit = () => {}, notif
     h.run('UPDATE org_folder_files SET updated_by = NULL WHERE updated_by = ?', aid);
     h.run('UPDATE org_folders SET created_by = NULL WHERE created_by = ?', aid);
     h.run('UPDATE org_folders SET deleted_by = NULL WHERE deleted_by = ?', aid);
+    // Pipelines: their to-dos and the PCs they set up go; approvals assigned to them stay (they show to no one).
+    h.run('DELETE FROM org_pl_todos WHERE account_id = ?', aid);
+    h.run('DELETE FROM org_pl_runners WHERE account_id = ?', aid);
   }
   /** One account's memberships, for the host's "export my data". */
   const membershipsOf = (aid) => h.all('SELECT org_id, status, joined_at FROM org_members WHERE account_id = ?', aid)
@@ -97,6 +107,11 @@ export function mountOrg({ R, h, now = () => Date.now(), audit = () => {}, notif
 
   return {
     upgrade, core, todoFor: main.todoFor,
+    /**
+     * Organization pipelines (./pipelines.mjs): handlePublic(req, res, url, from) answers /h/o… and /f/o… (the host
+     * calls it before its own webhooks; false for anything else), isOrgHook(id), forgetOrg(orgId), close().
+     */
+    pipelines,
     /**
      * Shared work folders (./folders.mjs), or null without folderDir: handle(req, res, me, orgId, folderId, path),
      * match(method, pathname), forgetOrg(orgId) + removeOrgFiles(orgId) when an organization is deleted, bytesOf(orgId).
