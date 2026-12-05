@@ -253,7 +253,7 @@ async function loadPhone(world, email) {
   scratch.push(path.dirname(out));
   const stub = { name: 'kea-stub', setup: (b) => { b.onResolve({ filter: /^\.\/kea$/ }, () => ({ path: 'kea', namespace: 'kea-stub' })); b.onLoad({ filter: /.*/, namespace: 'kea-stub' }, () => ({ contents: 'export const Kea = globalThis.__keaMock;', loader: 'js' })); } };
   await esbuild.build({
-    stdin: { contents: "export * as A from './account'; export * as H from './hub'; export * as O from './orgs';", resolveDir: path.join(dir, 'mobile', 'src'), loader: 'ts' },
+    stdin: { contents: `export * as A from './account'; export * as H from './hub'; export * as O from './orgs';${fs.existsSync(path.join(dir, 'mobile', 'src', 'sync', 'feedSync.ts')) ? " export * as F from './sync/feedSync';" : ''}`, resolveDir: path.join(dir, 'mobile', 'src'), loader: 'ts' },
     bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', plugins: [stub], nodePaths: [keaModules],
     define: { 'import.meta.env': JSON.stringify({ VITE_KEA_GOOGLE_CLIENT_ID: GOOGLE_CLIENT, VITE_KEA_MICROSOFT_CLIENT_ID: '' }) },
   });
@@ -534,6 +534,46 @@ const FLOWS = {
         observed = { status: e.status, error: e.message };
       }
       r.skip('profile patch', `KeaC ${world.spec.keac.label} has no PATCH /v1/me (name/phone profile came in 0.3.0)`, observed);
+    }
+    // The rebuilt phone (Kea 0.122+): the phone feed through the change journal, and phone.json back.
+    if (P.F && !P.H.hubPickFolder) {
+      await r.step('feed sync', async () => {
+        const put = (rel, text) => P.native.hubRequest({ method: 'PUT', path: `/v1/files/kea/Kea/Compat/${rel}`, body: text, contentType: 'application/octet-stream', auth: true });
+        for (const [rel, v] of [['feed/courses.json', { courses: [{ id: 'c1', code: 'CMP1010' }] }], ['feed/meta.json', { schema: 1, synced: new Date().toISOString(), device: 'Compat PC' }]]) {
+          const w = await put(rel, JSON.stringify(v));
+          check(w.status < 300, `seeding ${rel}: ${w.status} ${w.body}`);
+        }
+        const enc = (x) => x.split('/').map(encodeURIComponent).join('/');
+        const client = {
+          list: async (prefix) => (await P.H.hubCall('GET', `/v1/files?prefix=${encodeURIComponent(prefix)}`)).files,
+          changes: (cursor, prefix, wait) => P.H.hubCall('GET', `/v1/file-changes?cursor=${cursor}&prefix=${encodeURIComponent(prefix)}&wait=${wait}`),
+          getText: async (x) => {
+            const g = await P.native.hubRequest({ method: 'GET', path: `/v1/files/${enc(x)}`, auth: true });
+            if (g.status !== 200) throw Object.assign(new Error(g.body), { status: g.status });
+            return { text: g.body, version: Number(g.version) || 0 };
+          },
+          putText: async (x, text, o) => {
+            const w = await P.native.hubRequest({ method: 'PUT', path: `/v1/files/${enc(x)}`, body: text, contentType: 'application/octet-stream', auth: true, ifMatch: o.ifMatch ? String(o.ifMatch) : undefined, ifNoneMatch: !!o.ifNoneMatch });
+            if (w.status >= 300) throw Object.assign(new Error(w.body), { status: w.status });
+            return { version: Number(JSON.parse(w.body).version) || 0 };
+          }
+        };
+        const kept = new Map();
+        let state = null;
+        const sync = P.F.createFeedSync({ client, store: { all: async () => Object.fromEntries(kept), put: async (n, t, v) => void kept.set(n, { text: t, version: v }), remove: async (n) => void kept.delete(n), clear: async () => kept.clear() }, load: () => state, save: (x) => (state = x), events: { changed() {} } });
+        await sync.refresh();
+        check(sync.state().profile === 'Compat', `profile ${JSON.stringify(sync.state().profile)}`);
+        check(JSON.parse(kept.get('courses.json')?.text || '{}').courses?.[0]?.code === 'CMP1010', 'courses.json not brought in');
+        // A change on the computer comes through the journal.
+        await put('feed/courses.json', JSON.stringify({ courses: [{ id: 'c1', code: 'CMP2020' }] }));
+        const changed = await sync.follow(0);
+        check(changed.includes('courses.json') && JSON.parse(kept.get('courses.json').text).courses[0].code === 'CMP2020', `journal: ${JSON.stringify(changed)}`);
+        await sync.pushPhone(JSON.stringify({ phone: 'compat' }));
+        const back = await P.native.hubRequest({ method: 'GET', path: '/v1/files/kea/Kea/Compat/phone.json', auth: true });
+        check(back.status === 200 && JSON.parse(back.body).phone === 'compat', `phone.json on the server: ${back.status}`);
+        return { profile: sync.state().profile, changed };
+      });
+      return;
     }
     await r.step('files list/put', async () => {
       // The PC's classes in Kea cloud (put there as the PC would), then the phone's own calls: list, read, put.
