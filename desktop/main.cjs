@@ -242,6 +242,7 @@ function refreshTray() {
   };
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open KeaS', click: showWindow },
+    { label: retired.NOTICE.title, click: () => retired.show(retiredDeps(), { force: true }).catch((e) => log('retired notice', e.message)) },
     { label: 'Payroll', click: () => trayPayroll() },
     ...(config.setupDone || mode === 'legacy' ? [{ type: 'separator' }, { label: 'Start the server before sign-in', type: 'checkbox', checked: installed, click: toggle }, { label: 'Startup and power…', click: () => navigate('settings') }] : []),
     ...(updates?.state().status === 'ready' ? [{ type: 'separator' }, { label: `Restart to update KeaS to ${updates.state().version}`, click: () => installUpdate() }] : []),
@@ -251,6 +252,10 @@ function refreshTray() {
     { label: serverExternal ? 'Quit KeaS (the server keeps running)' : 'Quit KeaS (stops the server)', click: () => { app.isQuitting = true; app.quit(); } },
   ]));
 }
+
+// ---------- KeaS is now part of Kea (retired.cjs) ----------
+const retired = require('./retired.cjs');
+const retiredDeps = () => ({ dialog, shell, version: app.getVersion(), win: win && !win.isDestroyed() && win.isVisible() ? win : null, getConfig: () => config, setConfig: (patch) => { config = writeConfig({ ...config, ...patch }); } });
 
 // ---------- Payroll (the payroll vault, on this PC only; see payroll.cjs) ----------
 let payrollApi = null;
@@ -568,6 +573,8 @@ app.whenReady().then(async () => {
   const hiddenOnce = !!config.startHiddenOnce;
   if (hiddenOnce) config = writeConfig({ ...config, startHiddenOnce: false });
   if (!(process.argv.includes('--hidden') || hiddenOnce) || !tray) showWindow();
+  // Said once per version, after everything is running (a server that starts hidden says it from the tray icon).
+  if (!DEV) retired.show(retiredDeps()).catch((e) => log('retired notice', e.message));
 });
 app.on('window-all-closed', () => { if (!tray) app.quit(); });
 app.on('before-quit', async () => { app.isQuitting = true; clearInterval(watch); updates?.stop(); try { await server?.close(); } catch {} });

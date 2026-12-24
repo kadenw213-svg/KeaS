@@ -5,12 +5,31 @@
 <h1 align="center">KeaS</h1>
 
 <p align="center">
-  Your organization's own server for Kea: schedules, the time clock, pay codes and payroll prep, on your own computer.
+  <b>KeaS is now part of Kea.</b> Organizations are set up in Kea itself.
 </p>
 
 <p align="center">
-  <a href="https://github.com/kadenw213-svg/KeaS/releases/latest"><b>⬇ Download KeaS</b></a>
+  <a href="https://github.com/kadenw213-svg/kea/releases/latest"><b>⬇ Download Kea</b></a>
 </p>
+
+---
+
+## KeaS is now part of Kea
+
+Schedules, availability, the time clock, pay codes, certifications and payroll are now in
+[Kea](https://github.com/kadenw213-svg/kea), with no separate server to install:
+
+1. Open Kea and choose **Work**, then **Set up an organization**. It lives on your computer, with its payroll beside
+   it, as it did in KeaS.
+2. Give your staff the join code Kea shows. They use Kea on their computers, or a personal link and PIN on their
+   phones. While your computer is off they still see their shifts, and what they clock or request is delivered when
+   it is back on.
+
+This is the last version of KeaS. A KeaS server that is already running keeps running, but it gets no more updates,
+and newer versions of Kea don't connect to it. Nothing moves by itself: set your organization up in Kea, and keep
+the KeaS server until you no longer need its records.
+
+The rest of this page describes KeaS as it was.
 
 ---
 
@@ -56,8 +75,9 @@ run can be finalized only once that year's tax and labor tables have been checke
 
 ## Install
 
-**Windows 10 or 11 (64-bit):** download `KeaS-Setup-….exe` from the
-[latest release](https://github.com/kadenw213-svg/KeaS/releases/latest) and run it. The installer isn't code-signed
+New organizations: install [Kea](https://github.com/kadenw213-svg/kea/releases/latest), not KeaS. For a server you
+already run, **Windows 10 or 11 (64-bit):** `KeaS-Setup-….exe` is in the
+[latest release](https://github.com/kadenw213-svg/KeaS/releases/latest). The installer isn't code-signed
 yet, so Windows may show a warning; choose **More info → Run anyway**.
 
 ## Built with
