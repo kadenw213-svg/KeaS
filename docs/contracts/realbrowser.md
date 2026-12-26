@@ -63,8 +63,9 @@ file window, so there is no new consent.
 | `google_form_update` | form title and description; a question's wording, required, options (replace, add, remove); a question with options made a dropdown, multiple-choice or checkbox; add and remove questions | write-external |
 | `google_sheet_range_read` | a range of cells as it is ("B2:D10"), values or what was typed | read |
 | `google_sheet_range_write` | rows of cells from a range's first cell; text never becomes a formula | write-external |
-| `google_file_choose` | asks the person to choose a file in Google's file window, returns names and ids | read |
-| `google_apps_script_open` | opens a script, or the file it belongs to, in the person's own browser | write-local |
+| `google_file_choose` | shows the person Google's file window to choose a file, returns names and ids | read |
+| `google_apps_script_read` | a script project's files (code and manifest), by script id or link, or by its sheet or form once Kea has read it | read |
+| `google_apps_script_update` | exact edits, whole files, removals; a new script on a file that has none; the old code kept as a version | write-external |
 
 - The Forms work is `electron/core/connect/googleForms.cjs`; ranges are in `electron/core/tools/builtin/biz.cjs`,
   beside the row tools that were there (`google_sheet_read`, `google_sheet_append`, `google_sheet_update`).
@@ -73,12 +74,30 @@ file window, so there is no new consent.
 - Changes follow the rule for every connected service's changes (`write-external` in `core/tools/gate.cjs`): they
   run when the connection may change things, and are refused when the person set it to read only.
 - **A file Kea can't open yet.** With `drive.file`, Google answers "not found" for a file the person hasn't chosen.
-  Every Google file tool then asks in the chat ("Kea wants to open Google's file window so you can choose the form
-  it needs. Allow it?"), shows Google's window with just that file, and runs the call again. A no, a closed window
-  or a run with no one there ends in a plain refusal, and no window opens.
-- **Apps Script is not changed by Kea.** Google's Apps Script API needs each person to switch it on and Google to
-  review Kea. Kea opens the script in the person's browser and the AI says what to change, with code to paste.
-- Tests: `test/connect/googleForms.test.mjs`, against a stand-in HTTP server for Google.
+  Every Google file tool then shows Google's window with just that file, with no question first (since 0.227:
+  choosing the file there is the person's yes), and runs the call again. A closed window ends in a plain refusal.
+  A run with no one there (a pipeline, a hidden step, no Kea window) never opens a window; it says so instead.
+- **A file is named by its id, its link, or its shortcut on this PC** (`G:\My Drive\Schedule.gsheet`, `.gdoc`,
+  `.gslides`, `.gform`): `electron/core/connect/googleRef.cjs`. Today's Drive for desktop doesn't hand over a
+  shortcut's bytes (every read fails with "Incorrect function"), so when the id can't be read the file is found in
+  Drive by its name and kind, and when that doesn't settle it the person chooses it in Google's window, opened
+  searching for that name. `vault_read "attached:<id>"` reads an attached Google link or shortcut the same way.
+- **Apps Script goes through Google's Apps Script API** (`electron/core/connect/googleScript.cjs`), since 0.227.
+  - Its permission (`script.projects`) is added to the Google connection the first time a script tool runs, by
+    incremental consent, so nobody else is asked for it. While Google hasn't verified Kea for it, the consent page
+    shows the "unverified app" warning and at most 100 people can give it.
+  - Each person switches the API on once at `https://script.google.com/home/usersettings`. Until then Google
+    answers 403 "User has not enabled the Apps Script API": Kea opens that page and the AI says one line.
+  - **A sheet's or form's own script can't be looked up from the file.** A bound script is not a Drive file, and
+    the API has no search by container; only `projects.get` answers a script's `parentId`. So the first time the
+    script's own id or editor link is needed; Kea remembers the pair (`google-scripts.json` in the profile) and the
+    file's link is enough afterwards. `projects.create` with a `parentId` makes a new bound script.
+  - Before a change, the code as it was is kept as a version of the project (Project history).
+  - `scripts.run` is left out: it needs the script deployed as an API executable in Kea's own Cloud project.
+  - For Kea's owner: turn on the Apps Script API in Kea's Google Cloud project and add the scope to its consent
+    screen.
+- Tests: `test/connect/googleForms.test.mjs`, `test/connect/googleScript.test.mjs`, against a stand-in HTTP server
+  for Google.
 
 ### 3.2 The person's own Chrome, through Claude in Chrome (their Claude plan only)
 
@@ -317,6 +336,5 @@ The same sitting should also check Google's file picker with the honest user age
   requests to DuckDuckGo and Bing. It is not a browser and nobody signs in through it, but it is the same borrowing
   of a name. From this PC both user agents got DuckDuckGo's "busy" answer, so the honest one could not be compared.
   Left as it is for the owner to decide.
-- **Later routes, not designed here:** Google's Apps Script API (each person switches it on; Google reviews Kea);
-  Chrome 144's consented attach to the person's everyday Chrome (`chrome://inspect/#remote-debugging`); a Kea
+- **Later routes, not designed here:** Chrome 144's consented attach to the person's everyday Chrome (`chrome://inspect/#remote-debugging`); a Kea
   extension, only if the above fall short.

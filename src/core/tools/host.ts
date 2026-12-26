@@ -110,7 +110,7 @@ export function startToolHost(parts: HostParts) {
         case 'list':
           return done({ tools: (await windowTools(scope)).map(recordOf) });
         case 'call': {
-          const ctx: ToolRunCtx = { approve: async (a) => !!(await api.tools.approve(req.callId, a))?.allow };
+          const ctx: ToolRunCtx = { approve: async (a) => !!(await api.tools.approve(req.callId, a))?.allow, chat: String((req as any).chat || scope.tab || scope.chat || '') };
           try {
             return done(await parts.run(scope, await windowTools(scope), String(req.name || ''), req.input || {}, () => stopped.has(req.callId), ctx));
           } finally {

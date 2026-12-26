@@ -968,7 +968,8 @@ module.exports = ({ ipcRenderer }) => {
       answer: (askId, allow) => ipcRenderer.send('tools:answer', { askId, allow }),
       // What the person typed in a chat themselves ('' for a message Kea sent on its own): the gate lets a send,
       // post or delete that message clearly asked for run without a question.
-      said: (chat, text) => ipcRenderer.send('tools:said', { chat, text })
+      said: (chat, text) => ipcRenderer.send('tools:said', { chat, text }),
+      outside: (chat) => ipcRenderer.invoke('tools:outside', chat)
     },
     // A conversation turn on an engine (electron/core/engine/adapter.cjs).
     aiEngine: {

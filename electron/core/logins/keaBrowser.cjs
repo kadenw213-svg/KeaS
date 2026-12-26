@@ -400,6 +400,8 @@ const PAYS_AFTER_APPROVAL = 'Not clicked: this pays, buys or subscribes, and Kea
 // message half written. A click there that hands in, sends or deletes is theirs to say yes to, and so is a form
 // that changes something (a search, which only asks the site a question, is not one).
 const HANDS_IN = /\b(send|post|publish|share|reply|submit|hand in|turn in|finish (attempt|quiz|test)|confirm|delete|remove|withdraw|drop|enrol+|register|apply|book|reserve|accept|agree)\b/i;
+// (What such a click is, for the gate: when the person's own message asked for one of these, it isn't asked again.)
+const OWN_ACTS = ['submit', 'send', 'post', 'delete', 'register'];
 /** In the person's own window: does this click, or Enter in this box, hand in, send or delete? `d`: PAGE.describe's. */
 function handsIn(d, { enter = false } = {}) {
   if (!d) return false;
@@ -725,7 +727,7 @@ async function click(id, target, { approved = false } = {}) {
     return { clicked: d.name, page: await open(d.href, t.id) };
   }
   if (act === 'big-delete' && !approved) return { ask: { what: `click “${d.name || target}” (it can’t be undone)`, where: t.win.webContents.getURL() } };
-  if (t.own && !approved && handsIn(d)) return { ask: { what: `click “${d.name || target}” in your ${t.own} window`, where: t.win.webContents.getURL() } };
+  if (t.own && !approved && handsIn(d)) return { ask: { what: `click “${d.name || target}” in your ${t.own} window`, where: t.win.webContents.getURL(), act: OWN_ACTS } };
   const r = await call(t, PAGE.click(target));
   await settle(t);
   return { clicked: r.name, page: await read(t.id) };
@@ -741,7 +743,7 @@ async function type(id, target, text, { enter = false, approved = false } = {}) 
     const sent = { name: d.sends, submits: true, inForm: d.inForm, cardForm: d.cardForm, get: d.get, search: d.search };
     if ((acts(sent) || (d.inForm && mayPay(sent) ? acts(sent, await payContext(t, d.sends)) : '')) === 'pay') return { refused: 'pay', error: PAYS_AFTER_APPROVAL };
   }
-  if (t.own && enter && !approved && handsIn(d, { enter: true })) return { ask: { what: `fill in “${d.name || target}” in your ${t.own} window and send the form`, where: t.win.webContents.getURL() } };
+  if (t.own && enter && !approved && handsIn(d, { enter: true })) return { ask: { what: `fill in “${d.name || target}” in your ${t.own} window and send the form`, where: t.win.webContents.getURL(), act: OWN_ACTS } };
   const r = await call(t, PAGE.type(target, String(text ?? '').slice(0, 5000), enter));
   if (!r.ok) return { error: r.refused ? 'Kea never fills in password or file boxes for the AI.' : r.options ? `No choice like that. The choices are: ${r.options.join(' | ')}` : 'That box couldn’t be filled in.' };
   if (enter) await settle(t);

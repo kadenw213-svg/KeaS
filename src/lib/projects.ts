@@ -246,7 +246,11 @@ export async function readProjectText(full: string): Promise<string> {
       parts.push(`## Page ${i}\n${c.items.map((x: any) => x.str).join(' ')}`);
     }
     text = parts.join('\n\n');
-  } else return '(Kea can’t read this kind of file as text.)';
+  }
+  // (Any other file that is text: code, a script, a log, a file with no extension. A file with a zero byte near its
+  // start isn't.)
+  else if (!bytes.subarray(0, 4096).includes(0)) text = decode(bytes);
+  else return '(Kea can’t read this kind of file as text.)';
   return text.length > LIMIT ? `${text.slice(0, LIMIT)}\n\n[The rest (${text.length - LIMIT} more characters) was cut off.]` : text || '(The file is empty.)';
 }
 

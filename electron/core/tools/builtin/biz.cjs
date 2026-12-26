@@ -288,7 +288,7 @@ async function googleJson(url, init = {}) {
   const { app, net } = require('electron');
   const fake = !app.isPackaged && process.env.KEA_FAKE_GOOGLE;
   if (fake) {
-    const res = await net.fetch(url.replace(/^https:\/\/(sheets|www|forms)\.googleapis\.com/, fake.replace(/\/$/, '')), init);
+    const res = await net.fetch(url.replace(/^https:\/\/(sheets|www|forms|script)\.googleapis\.com/, fake.replace(/\/$/, '')), init);
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(j.error?.message || `Google error ${res.status}`), { status: res.status });
     return j;

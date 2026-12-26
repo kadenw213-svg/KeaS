@@ -8,9 +8,12 @@ import { track } from './backgroundTabs';
 import { api } from './api';
 import { editorRegistry, useTabs, type AssistantTool, type Tab } from '../store';
 import { toolsFor, runToolHeadless, summary } from './editorTools';
-import { safeFileName } from './fileNames';
+import { matchName, safeFileName } from './fileNames';
+import { jobs as jobsApi } from './api/jobs';
+import { vault } from './api/vault';
+import { projectOf, spaceDirOf } from '../core/chat/keep';
 import { markNamed } from './namedTabs';
-import { projectOfTab } from './projects';
+import { projectOfTab, readProjectText } from './projects';
 import { uid } from './util';
 import { silently } from './save';
 import { allowOpen } from './aiGate';
@@ -95,8 +98,63 @@ async function defaultFolder() {
   return known.find((k) => k.id === 'documents')?.path || known[0]?.path || '';
 }
 
+const FULL_PATH = /^([a-z]:[\\/]|\/|\\\\)/i;
+const GOOGLE_SHORTCUT = /\.(gsheet|gdoc|gslides|gform|gscript)$/i;
+const joinPath = (dir: string, rel: string) => {
+  const sep = dir.includes('\\') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${rel.split('/').join(sep)}`;
+};
+/**
+ * The full path of a file named without its folder ("Coverage script.txt", "Week 3/notes.md"), looked for where a
+ * chat's files are: `places()` (the chat's folder, its project's, the Home folder, Documents), then the files this
+ * chat's background jobs saved, then every recent job's. Found by its exact place first, then by its name loosely
+ * (fileNames.ts matchName). Not found, or several fit: an error that says where it looked and what there is.
+ */
+export async function findNamed(chatId: string, name: string, places: () => Promise<string[]>): Promise<string> {
+  const rel = name.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!rel || rel.split('/').includes('..')) throw new Error('Name a file, or give its full path.');
+  const dirs = await places();
+  const direct = dirs.map((d) => joinPath(d, rel));
+  const there = direct.length ? await api.statMany(direct).catch(() => []) : [];
+  const hit = there.find((s) => s.exists);
+  if (hit) return hit.path;
+  const base = rel.split('/').pop()!;
+  // (What this chat's jobs saved, then any job's from the last day: a job names its files in its result.)
+  const mine = await jobsApi.list({ chat: chatId, all: true }).catch(() => []);
+  const any = await jobsApi.list({ all: true }).catch(() => []);
+  for (const list of [mine, any]) {
+    const saved = [...new Set(list.flatMap((j) => j.files || []))];
+    const names = saved.map((s) => s.split(/[\\/]/).pop()!);
+    const fit = matchName(base, names);
+    if (fit.length) {
+      const paths = saved.filter((s) => fit.includes(s.split(/[\\/]/).pop()!));
+      const alive = (await api.statMany(paths).catch(() => [])).filter((s) => s.exists).map((s) => s.path);
+      if (alive.length === 1) return alive[0];
+      if (alive.length > 1) throw new Error(`More than one saved file fits “${name}”: ${alive.join(' ; ')}. Open the one you mean by its full path.`);
+    }
+  }
+  if (!rel.includes('/')) {
+    const several: string[] = [];
+    for (const d of dirs) {
+      const entries = (await api.listDir(d, { allTypes: true }).catch(() => [])).filter((e) => !e.dir);
+      const fit = matchName(base, entries.map((e) => e.name));
+      if (fit.length === 1) return entries.find((e) => e.name === fit[0])!.path;
+      several.push(...entries.filter((e) => fit.includes(e.name)).map((e) => e.path));
+    }
+    if (several.length) throw new Error(`More than one file fits “${name}”: ${several.slice(0, 8).join(' ; ')}. Open the one you mean by its full path.`);
+  }
+  throw new Error(`Kea found no file “${name}” in ${dirs.length ? dirs.join(' ; ') : 'this chat (it has no folder)'}, or among the files this chat’s jobs saved. Give its full path: job_status lists a job’s files with their paths, and vault_search finds what the notes say about it.`);
+}
+
 export function fileTools(chatId: string): AssistantTool[] {
   const folderOf = () => useTabs.getState().tabs.find((t) => t.id === chatId)?.folder || projectOfTab(chatId)?.dir || chatFolders.get(chatId) || '';
+  /** Where this chat's files are, nearest first: its folder, its project's or workspace's, the Home folder, Documents. */
+  const placesOf = async () => {
+    const project = projectOf(chatId);
+    const known = await vault.projects().catch(() => []);
+    const dirs = [folderOf(), spaceDirOf(project), known.find((k) => k.id === project)?.dir || '', known.find((k) => k.id === '')?.dir || '', await defaultFolder()];
+    return dirs.filter((d, i) => !!d && dirs.findIndex((x) => x.toLowerCase() === d.toLowerCase()) === i);
+  };
   return [
     {
       name: 'kea_modules',
@@ -104,7 +162,7 @@ export function fileTools(chatId: string): AssistantTool[] {
       description: 'What Kea can do: its modules (documents, spreadsheets, presentations, PDFs, photos, video, code), each driven through its editor. Read this before planning work that makes or changes files.',
       input_schema: { type: 'object', properties: {} },
       run: () =>
-        `Kea's modules (each is an editor; make or open a file, then find_tools and use_tool with its file id):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would, but quietly: create_file (a new file, made in the background) or open_file (an existing file, loaded in the background); neither shows a tab unless the person asked to see it (show: true). To only read a file, read_project_file opens nothing. Then find_tools with its file id to see that editor's tools, use_tool to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
+        `Kea's modules (each is an editor; make or open a file, then find_tools and use_tool with its file id):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would, but quietly: create_file (a new file, made in the background) or open_file (an existing file, loaded in the background); neither shows a tab unless the person asked to see it (show: true). To only read a file, read_file opens nothing. Then find_tools with its file id to see that editor's tools, use_tool to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
     },
     {
       name: 'list_open_files',
@@ -146,7 +204,7 @@ export function fileTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'open_file',
-      description: 'Open a file in Kea so you can change it with its editor: a file of the context folder (its name as list_project_files gives it) or a full path. Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only read a file, use read_project_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
+      description: 'Open a file in Kea so you can change it with its editor: a full path, or just its name (Kea looks in this chat’s folder, its project’s folder, the Home folder and the files this chat’s background jobs saved). Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only read a file, use read_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
       input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Availability.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' }, show: { type: 'boolean', description: 'Only when the person asked to see it: show it beside the chat.' } }, required: ['file'] },
       async run({ file, show }) {
         const f = String(file || '').trim();
@@ -154,17 +212,12 @@ export function fileTools(chatId: string): AssistantTool[] {
         let path = f;
         const ref = p && f.startsWith('Linked: ') ? (p.refs || []).find((r) => `Linked: ${r.name}` === f) : null;
         if (f.startsWith('Google: ')) throw new Error('Google files are read with read_project_file; Kea opens local files.');
+        if (GOOGLE_SHORTCUT.test(f)) throw new Error(`“${f.split(/[\\/]/).pop()}” is a Google file: only its shortcut is on this PC. Read it from Google with drive_read (give it this path), and change it with the Google tools (find_tools “google”).`);
         if (ref) path = ref.path;
-        else if (!/^([a-z]:[\\/]|\/|\\\\)/i.test(f)) {
-          if (!p) throw new Error('Give the full path (this chat has no context folder).');
-          const rel = f.replace(/\\/g, '/').replace(/^\/+/, '');
-          if (rel.split('/').includes('..')) throw new Error('Name a file inside the context folder.');
-          const sep = p.dir.includes('\\') ? '\\' : '/';
-          path = `${p.dir.replace(/[\\/]+$/, '')}${sep}${rel.split('/').join(sep)}`;
-        }
-        // (Kea 0.116.3: outside this chat's folder and its linked files, the person is asked first: instructions hidden
-        // in a page or document must not be able to make the AI open someone's private files.)
-        if (!(await allowOpen(path, [p?.dir || ''], (p?.refs || []).map((r) => r.path)))) throw new Error(`The person didn’t allow opening ${f}. Don’t try again unless they ask for it.`);
+        else if (!FULL_PATH.test(f)) path = await findNamed(chatId, f, placesOf);
+        // (Kea 0.116.3: outside this chat's folders and its linked files, in a run that has read text from outside, the
+        // person is asked first: instructions hidden in a page must not be able to make the AI open private files.)
+        if (!(await allowOpen(path, [p?.dir || '', ...(await placesOf())], (p?.refs || []).map((r) => r.path), chatId))) throw new Error(`The person didn’t allow opening ${f}. Don’t try again unless they ask for it.`);
         const same = (t: Tab) => !!t.path && t.path.toLowerCase() === path.toLowerCase();
         const was = useTabs.getState().activeId;
         let tab = useTabs.getState().tabs.find(same);
@@ -185,6 +238,22 @@ export function fileTools(chatId: string): AssistantTool[] {
         } else stayPut(was);
         const h = await hooksOf(tab.id);
         return `Opened “${tab.name}” (file id ${tab.id}, a ${h.noun})${show === true ? ' beside the chat' : ' in the background'}. Next: find_tools({query, file: "${tab.id}"}) for its editor’s tools, use_tool({tool, input, file: "${tab.id}"}) to run one.`;
+      }
+    },
+    {
+      name: 'read_file',
+      effect: 'read',
+      tags: ['files', 'read', 'text', 'file', 'contents', 'open'],
+      description:
+        'Read a file on this PC as text, without opening it: a text or code file, a document, a spreadsheet (its rows as tab-separated text), a PDF, slides. Give its full path, or just its name: Kea looks in this chat’s folder, its project’s folder, the Home folder and the files this chat’s background jobs saved. A Google file’s shortcut (.gsheet, .gdoc, .gform) is read from Google with drive_read instead.',
+      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'A full path, or the file’s name: "Coverage script.txt", "Week 3/notes.md"' } }, required: ['file'] },
+      async run({ file }) {
+        const f = String(file || '').trim();
+        if (GOOGLE_SHORTCUT.test(f)) throw new Error(`“${f.split(/[\\/]/).pop()}” is a Google file: only its shortcut is on this PC. Read it from Google with drive_read (give it this path).`);
+        const p = projectOfTab(chatId);
+        const path = FULL_PATH.test(f) ? f : await findNamed(chatId, f, placesOf);
+        if (!(await allowOpen(path, [p?.dir || '', ...(await placesOf())], (p?.refs || []).map((r) => r.path), chatId))) throw new Error(`The person didn’t allow reading ${f}. Don’t try again unless they ask for it.`);
+        return `# ${path}\n${await readProjectText(path)}`;
       }
     },
     {

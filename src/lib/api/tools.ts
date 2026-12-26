@@ -34,7 +34,7 @@ export interface ToolsApi {
   call(scope: ToolScope, name: string, input: any, opts?: { chat?: string; call?: string }): Promise<ToolOutcome>;
   stop(call: string): Promise<boolean>;
   stats(chat?: string, since?: number): Promise<ToolStats>;
-  approve(callId: string, a: { effect?: 'public' | 'spends-money'; what: string; where?: string }): Promise<{ allow: boolean }>;
+  approve(callId: string, a: { effect?: 'public' | 'spends-money'; what: string; where?: string; act?: string | string[] }): Promise<{ allow: boolean }>;
   onWindowRequest(cb: (req: { callId: string; kind: string; scope?: ToolScope; name?: string; input?: any; uri?: string }) => void): () => void;
   onWindowStop(cb: (m: { callId: string }) => void): () => void;
   windowRespond(callId: string, result: { ok: boolean; result?: any; error?: string }): void;
@@ -43,6 +43,8 @@ export interface ToolsApi {
   answer(askId: string, allow: boolean | null): void;
   /** What the person typed in a chat themselves ('' for a message Kea sent on its own: a button, a pipeline step). */
   said(chat: string, text: string): void;
+  /** Whether this chat's run has read text from outside so far (a web page, an email, a comment): the gate's record. */
+  outside(chat: string): Promise<boolean>;
 }
 
 export interface EngineCapabilities {

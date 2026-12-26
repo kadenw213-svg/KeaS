@@ -23,6 +23,8 @@ export interface Job {
   /** What it is doing right now (a tool's title), while it runs. */
   activity: string;
   result?: string;
+  /** The files it saved, as full paths, newest first. */
+  files?: string[];
   error?: string;
   engine: string;
   model: string;

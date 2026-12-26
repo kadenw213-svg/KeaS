@@ -83,13 +83,20 @@ function ask({ chat, effect, what, where }) {
 
 // What the person typed last in each chat, themselves (the window says so with 'tools:said'; '' for a message Kea
 // sent on its own: a button, a pipeline step). A public action that message clearly asked for runs without a question.
+// `recent` keeps their last few typed messages: what they asked for two messages ago and are now answering a
+// question about ("the short version") is still asked for.
 const said = new Map();
+const recent = new Map();
+const RECENT = 3;
 const noteSaid = (chat, text) => {
   const c = String(chat || '');
   if (!c) return;
-  if (text) said.set(c, String(text).slice(0, 8000));
-  else said.delete(c);
+  if (text) {
+    said.set(c, String(text).slice(0, 8000));
+    recent.set(c, [...(recent.get(c) || []), String(text).slice(0, 8000)].slice(-RECENT));
+  } else said.delete(c);
   if (said.size > 500) said.delete(said.keys().next().value);
+  if (recent.size > 500) recent.delete(recent.keys().next().value);
 };
 
 // A background job's own chat ("job:<id>", core/jobs): its questions are asked in the chat that started it, and what
@@ -99,6 +106,18 @@ const setJobs = (j) => (jobChats = { ...jobChats, ...j });
 // Who is told about every call (the run log): { call?({ chat, record, input, out, ms, asked, undo }), foreign?(e), touch?(chat, files) }.
 let watcher = {};
 const watch = (w) => (watcher = w || {});
+
+/**
+ * Whether the person is at a chat: Kea's window is there and the chat is one they talk in (or a job they started
+ * from one), not a pipeline's run or a hidden step. Only then may a tool open a window of its own for them (Google's
+ * file window, a consent page): an unattended run never opens one.
+ */
+function personAt(chat) {
+  const c = String(chat || '');
+  if (!c || /^(pipeline|grade):/.test(c) || jobChats.kindOf(c) === 'pipeline') return false;
+  const w = deps.getWindow();
+  return !!w && !w.isDestroyed() && windowHost.isReady();
+}
 
 let askFn = ask;
 // Stage 11 (docs/contracts/stage11.md, section 6): a playbook's reply job has its own rules for what goes out
@@ -120,7 +139,9 @@ const gate = createGate({
     const parent = jobChats.parentOf(q.chat);
     return askFn(parent ? { ...q, chat: parent, what: `${q.what} (the background job “${jobChats.titleOf(q.chat)}”)` } : q);
   },
-  personSaid: (chat) => said.get(chat) || jobChats.saidFor(chat) || '',
+  // (Their last few messages, while the message being answered is one they typed: a turn Kea started on its own
+  // (a button, a repair) has nothing they asked for.)
+  personSaid: (chat) => (said.has(chat) ? (recent.get(chat) || []).join('\n') : '') || jobChats.saidFor(chat) || '',
   // (A step of a pipeline the person approved: the approval is the permission for what it sends, posts and deletes.)
   standing: (chat) => jobChats.kindOf(chat) === 'pipeline',
   // (What each connection may do and may spend: connect/caps.cjs.)
@@ -193,10 +214,10 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
     gate.sawOutside(chat, record, scope);
     const approve = async (a) => {
       asked = true;
-      return gate.approve({ chat, effect: a?.effect === 'spends-money' ? 'spends-money' : 'public', what: a?.what, where: a?.where });
+      return gate.approve({ chat, effect: a?.effect === 'spends-money' ? 'spends-money' : 'public', what: a?.what, where: a?.where, act: a?.act });
     };
     if (record.host === 'main' || record.host === 'sandbox') {
-      const out = await runGuarded(record, () => record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s, opts) => find(s || scope, q, opts), list: (s, o) => list(s || scope, o) }));
+      const out = await runGuarded(record, () => record.run(args, { scope, chat, approve, person: () => personAt(chat), call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s, opts) => find(s || scope, q, opts), list: (s, o) => list(s || scope, o) }));
       // (What a call that spends money cost: what the tool said it spent, else the most it says a call costs. Counted
       // against its connection's cap also when the call failed after spending.)
       if (record.effect === 'spends-money' && caps) {
@@ -290,6 +311,9 @@ function register(ipcMain, o) {
     if (!r) return { allow: false };
     return { allow: await r.approve(a || {}) };
   });
+  // (What the window's own questions go by: a file or a site the AI opens is only asked about in a run that has read
+  // text from outside. src/lib/aiGate.ts.)
+  handleApp(ipcMain, 'tools:outside', (_e, chat) => gate.outsideRead(String(chat || '')).length > 0);
   ipcMain.on('tools:said', (e, msg) => {
     const w = deps.getWindow();
     // (Only Kea's own window: a page Kea shows can't say what the person asked for.)
@@ -306,4 +330,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, jobOf: (chat) => ({ title: jobChats.titleOf(chat) || '', kind: jobChats.kindOf(chat) || '' }), said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, jobOf: (chat) => ({ title: jobChats.titleOf(chat) || '', kind: jobChats.kindOf(chat) || '' }), said: (chat) => said.get(String(chat || '')) || '', personAt, _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

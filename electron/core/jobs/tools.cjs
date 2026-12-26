@@ -36,7 +36,9 @@ function line(j, now = Date.now()) {
 }
 
 /** The person said to go: what a large job waits for (docs/contracts/stage11.md, "Interview mode"). */
-const GO = /\b(build|go|start|begin|do it|do that|make|create|run|yes|yep|yeah|ok|okay|sure|proceed|ship|write|set ?up|implement|let'?s|let’s|sounds good|approved?|continue|carry on|finish)\b/i;
+// (And a request that says what to do, “fix the names and make the form update the schedule”, is the person saying go:
+// only an idea with nothing asked for yet waits.)
+const GO = /\b(build|go|start|begin|do it|do that|make|create|run|yes|yep|yeah|ok|okay|sure|proceed|ship|write|set ?up|implement|let'?s|let’s|sounds good|approved?|continue|carry on|finish|fix|repair|update|change|edit|add|remove|rename|clean ?up|automate|connect|import|convert|move|merge|sort|organi[sz]e|review|check|audit|redo|rewrite|replace|install|publish|send)\b/i;
 
 function records(jobs, o = {}) {
   const now = o.now || (() => Date.now());
@@ -48,7 +50,7 @@ function records(jobs, o = {}) {
       effect: 'write-local',
       tags: ['jobs', 'background', 'build', 'agent'],
       description:
-        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, a long edit, anything that takes more than a few steps (research has its own: research_start). Before a long job, ask the person for what is still missing, once: a job that stops to ask midway wastes the work. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change). It also reads the project’s brief, so keep the plan there. It works in the project’s own folder: name files by their place in the project, never a folder of your own. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
+        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, a long edit, anything that takes more than a few steps (research has its own: research_start). Gather first: open what the work depends on yourself, so the goal states the facts. Ask the person only what you can’t find out, once, before it starts (a job that stops to ask midway wastes the work); never whether to start. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change, the facts you gathered, and the tools to use: for Google the Google tools, never Kea’s browser). It also reads the project’s brief, so keep the plan there. It works in the project’s own folder: name files by their place in the project, never a folder of your own. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
       input_schema: {
         type: 'object',
         properties: {
@@ -71,8 +73,9 @@ function records(jobs, o = {}) {
         const typed = input.size === 'large' && o.said ? String(o.said(chatOf(ctx)) || '') : '';
         if (typed && !GO.test(typed)) return { ok: false, text: 'Not started: this is a large job, and the person hasn’t said to build yet. Lay out the plan, ask what is still open, and start it when they say to go ahead.' };
         const j = jobs.start(input, { chat: chatOf(ctx) });
-        if (j.state === 'queued') return `Job ${j.id} “${j.title}” is waiting to start: ${j.wait?.why || 'other jobs are running'} It starts by itself. Tell the person.`;
-        return `Started job ${j.id} “${j.title}”. It reports in this chat. Answer the person now; don’t wait for it.`;
+        const fixed = j.goalFixed ? ' Kea changed the goal: it told the job to work Google in Kea’s browser, where Google refuses sign-in, so it now names Kea’s Google tools instead.' : '';
+        if (j.state === 'queued') return `Job ${j.id} “${j.title}” is waiting to start: ${j.wait?.why || 'other jobs are running'} It starts by itself. Tell the person.${fixed}`;
+        return `Started job ${j.id} “${j.title}”. It reports in this chat. Answer the person now; don’t wait for it.${fixed}`;
       }
     },
     {
@@ -100,13 +103,14 @@ function records(jobs, o = {}) {
       title: 'Check a job',
       effect: 'read',
       tags: ['jobs', 'background', 'progress'],
-      description: 'Where one background job stands: its state, what it last reported, what it used, its open question, its result.',
+      description: 'Where one background job stands: its state, what it last reported, what it used, its open question, its result and the files it saved, with their full paths.',
       input_schema: { type: 'object', properties: { job: { type: 'string' } }, required: ['job'] },
       run(input) {
         const j = jobs.status(input.job);
         const out = [line(j, now()), `Goal: ${j.goal.length > 400 ? `${j.goal.slice(0, 400)}…` : j.goal}`, `Used ${k(j.used)} of ${k(j.budget)} tokens in ${j.steps} step${j.steps === 1 ? '' : 's'} on ${j.engine}${j.model ? ` (${j.model})` : ''}.`];
         if (j.lines.length) out.push(`Reported:\n${j.lines.map((l) => `- ${l}`).join('\n')}`);
         if (j.result) out.push(`Result: ${j.result}`);
+        if (j.files && j.files.length) out.push(`Files it saved (full paths; open_file or the file tools open them as they are):\n${j.files.map((f) => `- ${f}`).join('\n')}`);
         return out.join('\n');
       }
     },

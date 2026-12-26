@@ -10,6 +10,31 @@ const path = require('path');
 const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 1).trimEnd()}…` : String(s));
 const PROJECT = { project: { type: 'string', description: 'Another project by name (default: this chat’s project)' } };
 const READ_MAX = 24_000;
+const googleRef = require('../connect/googleRef.cjs');
+
+/**
+ * The Google file an attached item (or a path or link given in its place) really is, or null: a Drive-for-desktop
+ * shortcut on this PC (Schedule.gsheet) or a Google link. Such a thing has no words of its own on this PC: it is read
+ * from Google, as it is now, through the Google tools.
+ */
+function googleOf(item) {
+  const file = item?.path || item?.ref?.path || '';
+  if (googleRef.isShortcut(file)) return { file, kind: googleRef.kindOfExt(file) };
+  const url = item?.ref?.url || '';
+  const u = url ? googleRef.fromUrl(url) : null;
+  if (u) return { file: url, kind: u.kind };
+  if (item?.kind === 'cloud' && item.ref?.provider === 'google' && item.ref.id) return { file: String(item.ref.id), kind: 'file' };
+  return null;
+}
+/** Read a Google file through the Google tools (the gate, the file window and the outside-text mark are theirs). */
+async function readGoogle(g, title, ctx) {
+  const tool = g.kind === 'script' ? 'google_apps_script_read' : 'drive_read';
+  const out = ctx?.call ? await ctx.call(tool, g.kind === 'script' ? { script: g.file } : { file: g.file }) : null;
+  if (out && out.ok) return out.text;
+  // (Google isn't connected: its tools aren't offered at all.)
+  if (!out || /no tool called/i.test(String(out.text || ''))) return { ok: false, text: `${title} is a Google ${googleRef.KINDS[g.kind]?.word || 'file'}, read from Google itself, and Google isn’t connected in Kea yet. Connect it now (connect_service with service "Google"), then read this again.` };
+  return { ok: false, text: String(out.text || `Kea couldn’t read ${title} from Google.`) };
+}
 
 /** The family's scopes: an ordinary chat, and a project's own scope. Never a chat limited to its own tools or an outside app. */
 const when = (scope) => !scope?.none && !scope?.only && !scope?.outside && !scope?.file && !(!scope?.tab && scope?.refs && !scope?.project);
@@ -86,11 +111,15 @@ function records(api) {
       id: 'vault_read',
       title: 'Read a note',
       effect: 'read',
-      description: 'Read one note whole, with its sources and the notes it links to. `note`: a note’s name from vault_search, "brief", "about-me", or "attached:<id>" for the text Kea keeps of an attached page, email or cloud file (a file on this PC is read with the file tools, from the path given).',
+      description:
+        'Read one note whole, with its sources and the notes it links to. `note`: a note’s name from vault_search, "brief", "about-me", or "attached:<id>" for something attached: the text Kea keeps of a page, an email or a cloud file, and a Google Doc, Sheet, Slides file or Form (attached as a link, or as its .gsheet/.gdoc/.gslides/.gform shortcut on this PC) read from Google as it is right now. Another file on this PC is read with the file tools, from the path given.',
       input_schema: { type: 'object', properties: { note: { type: 'string' }, ...PROJECT }, required: ['note'] },
-      run(input, ctx) {
+      async run(input, ctx) {
         const p = P(ctx, input);
         const name = String(input.note || '').trim();
+        // (A Google link or shortcut given in a note's place: the file itself is what was meant.)
+        const direct = googleOf(/^https?:\/\//i.test(name) ? { ref: { url: name } } : { path: name });
+        if (direct) return readGoogle(direct, name, ctx);
         if (/^brief$/i.test(name)) return vault.brief.read(p).text.trim() || 'There is no brief yet.';
         if (/^(about-me|me)$/i.test(name)) {
           const me = vault.me.read();
@@ -98,6 +127,14 @@ function records(api) {
         }
         if (/^attached:/i.test(name)) {
           const r = attached.read(p, name.slice(9).trim());
+          // (A Google file is read from Google, as it is now: a shortcut has no words on this PC, and what a page
+          // fetch kept of a Google link is its sign-in page.)
+          const g = googleOf(r.item);
+          if (g) {
+            const live = await readGoogle(g, r.item.title, ctx);
+            // (A cloud file Kea kept the words of when it was attached: those, when Google can't be read now.)
+            if (typeof live === 'string' || !(r.item.kind === 'cloud' && r.text)) return live;
+          }
           if (r.text) return `${r.item.title} (${r.item.where || r.item.kind})\n\n${clip(r.text, READ_MAX)}`;
           return r.item.path ? `${r.item.title} is a ${r.item.kind} on this PC: ${r.item.path}. Read it with the file tools.` : `Kea has no text kept for ${r.item.title} (${r.item.kind}${r.item.ref.url ? `, ${r.item.ref.url}` : ''}). Open it from its source.`;
         }
@@ -199,7 +236,7 @@ function records(api) {
         await attached.refresh(p).catch(() => {});
         const items = attached.list(p);
         if (!items.length) return `Nothing is attached to ${p.name}.`;
-        return items.map((i) => `- attached:${i.id} “${i.title}” [${i.kind}] ${i.where || ''}${i.gone ? ' (missing at its source)' : ''}, changed ${String(i.changedAt || i.addedAt).slice(0, 10)}: ${i.path ? `read ${i.path}` : i.text || i.kind === 'note' ? `vault_read note "attached:${i.id}"` : i.ref.url || 'no text kept'}`).join('\n');
+        return items.map((i) => `- attached:${i.id} “${i.title}” [${i.kind}] ${i.where || ''}${i.gone ? ' (missing at its source)' : ''}, changed ${String(i.changedAt || i.addedAt).slice(0, 10)}: ${googleOf(i) ? `a Google ${googleRef.KINDS[googleOf(i).kind]?.word || 'file'}: vault_read note "attached:${i.id}" reads it from Google` : i.path ? `read ${i.path}` : i.text || i.kind === 'note' ? `vault_read note "attached:${i.id}"` : i.ref.url || 'no text kept'}`).join('\n');
       }
     },
     {
