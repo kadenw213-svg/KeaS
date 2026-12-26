@@ -27,6 +27,8 @@
 //                      in Settings, the approval card in the chat, a scripted Approve turned away, a real click on
 //                      Approve paying once, and a purchase a background job queued under "Waiting for you".
 //                      --pay-only: just that (a short walk)
+//   --links-only       a short walk of just the chat's link cards and a workspace's listed documents (stand-ins for
+//                      the pages and services: nothing is fetched)
 //   --setup            a short walk of Kea setting up an AI of the person's own, with nothing real (stand-ins for
 //                      the downloads, the program, its maker's site and shop, and the AI that works the pages:
 //                      test/engines/fixtures/setupStandin.cjs): no AI yet, the chat's set-up offer, Claude, the plan
@@ -284,6 +286,42 @@ const files = [
   ...(walkPipeline ? [{ as: 'pipeline', kind: 'flow', path: walkPipeline.file, settle: 3000 }] : [])
 ];
 
+// ---------- Link cards and a workspace's listed documents ----------
+// A workspace to list documents under, a file outside it, and stand-ins for the pages and services the chat's link
+// cards read (electron/core/vault/linkCards.cjs, KEA_LINKS_STANDIN): Google Drive connected, Microsoft 365 and
+// Dropbox not. Nothing is fetched and no service is asked.
+const LINKS = {
+  ws: 'Trail crew',
+  doc: 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit',
+  sheet: 'https://docs.google.com/spreadsheets/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa543210/edit',
+  page: 'https://example.com/guides/trail-care',
+  word: 'https://1drv.ms/w/s!AkExampleShare',
+  dropbox: 'https://www.dropbox.com/scl/fi/abc123/Volunteer%20hours.xlsx?rlkey=k&dl=0',
+  file: path.join(filesDir, 'Price sheet.csv')
+};
+const linksOn = !SETUP && !OWN_AI && !args.includes('--pay-only') && !args.includes('--real-claude');
+if (linksOn) {
+  const ws = path.join(spaces, LINKS.ws);
+  if (!fs.existsSync(ws)) {
+    fs.mkdirSync(path.join(ws, 'Pipelines'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.kea-space.json'), JSON.stringify({ name: LINKS.ws, made: new Date().toISOString() }, null, 2));
+    fs.writeFileSync(path.join(ws, '.kea-project.json'), JSON.stringify({ name: LINKS.ws, kind: 'personal', exclude: [] }, null, 2));
+  }
+  fs.writeFileSync(LINKS.file, 'item,price\nTrail map,4\nWork gloves,12\n');
+  fs.writeFileSync(path.join(ws, 'Crew roster.csv'), 'name,role\nDana,lead\nLee,sawyer\n');
+  fs.writeFileSync(
+    path.join(work, 'links-standin.json'),
+    JSON.stringify({
+      connected: ['google'],
+      docs: {
+        [LINKS.doc]: { title: 'Spring trail plan', type: 'Google Doc', text: 'Close the north loop in April. Rebuild the two water bars above the creek.' },
+        [LINKS.sheet]: { title: 'Volunteer sign-ups', type: 'Google Sheet', text: 'name,day\nDana,Saturday\nLee,Sunday' }
+      },
+      pages: { [LINKS.page]: { title: 'Trail care guide', text: 'Clear the drains before the first heavy rain, and check them again a week later so that water never runs down the tread.\nCut back brush to a full arm’s reach on both sides of the path every spring.' } }
+    })
+  );
+}
+
 // ---------- The page script, with its list ----------
 // (A practice set to open for the "Calendar while a test is open" check: --study <id>, or the stored profile's own.)
 let study = opt('study');
@@ -295,7 +333,7 @@ if (!study && opt('profile')) {
 // (--page: a local stand-in site with a class-site page and a sheet-like page, for the chat to work in. Never a real site.)
 const pageSite = args.includes('--page') || PAY ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
 pageSite.then((site) => {
-  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), setup: SETUP, ownAi: OWN_AI, chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
+  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), setup: SETUP, ownAi: OWN_AI, links: linksOn ? LINKS : null, linksOnly: linksOn && args.includes('--links-only'), size, chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
   const evalFile = path.join(work, 'eval.js');
   fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -308,6 +346,7 @@ pageSite.then((site) => {
     KEA_SPACES_HOME: spaces,
     // ("Search inside files" looks in the walk's own files, never in this PC's Desktop, Documents and Downloads.)
     KEA_SEARCH_ROOTS: path.join(work, 'files'),
+    ...(linksOn ? { KEA_LINKS_STANDIN: path.join(work, 'links-standin.json') } : {}),
     // (--page: Kea's browser may open the stand-in site on this PC, and nothing else here.)
     ...(site ? { KEA_BROWSER_ALLOW_LOCAL: '1' } : {}),
     ...(args.includes('--no-packs') ? { KEA_PACKS_DIR: (fs.mkdirSync(path.join(work, 'no-packs'), { recursive: true }), path.join(work, 'no-packs')) } : {}),

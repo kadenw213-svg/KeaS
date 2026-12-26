@@ -6,6 +6,8 @@ export const home: Section = {
   icon: 'Folder',
   fields: [
     { key: 'home.handoff', group: 'Chats', label: 'Carry a chat on beside the file Kea makes', type: 'toggle', default: true, help: 'When Kea makes or opens a file for something you asked in a new chat, the conversation carries on beside that file, with everything said so far.' },
+    { key: 'chat.linkPreviews', group: 'Chats', label: 'Show link previews', type: 'toggle', default: true, advanced: true, help: 'A link you paste or type in a message shows as a card above the box, and Kea reads that page or document with your message. Off: links stay plain text.' },
+    { key: 'chat.linkTextMax', group: 'Chats', label: 'How much of a linked page or document Kea reads', type: 'number', default: 30000, min: 2000, max: 200000, step: 1000, unit: 'characters', advanced: true, help: 'For each link or file card on a message. A longer one is cut off there, and Kea is told.' },
     { key: 'home.previews', group: 'Files', label: 'Show previews of files in Files', type: 'toggle', default: true },
     {
       key: 'home.cardSize',

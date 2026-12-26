@@ -41,7 +41,8 @@ function trayText() {
 function ensureTray() {
   if (tray && !tray.isDestroyed()) return;
   const { Tray, nativeImage } = require('electron');
-  const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
+  // (Windows picks the right size out of the .ico by itself; elsewhere the big picture is made small.)
+  const icon = process.platform === 'win32' ? path.join(__dirname, '..', '..', '..', 'build', 'icon.ico') : nativeImage.createFromPath(path.join(__dirname, '..', '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip(trayText());
   tray.setContextMenu(

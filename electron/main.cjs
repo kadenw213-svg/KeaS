@@ -162,6 +162,8 @@ app.whenReady().then(() => {
   });
   // The vault (docs/contracts/stage6.md): each project's brief, notes and attached context, about-me, site memory.
   require('./core/vault/index.cjs').register(ipcMain, { getWindow, log });
+  // Link cards: what a link or file in the chat's message box is, and its text when the message is sent.
+  require('./core/vault/linkCards.cjs').register(ipcMain);
   // The governor, the run log and background jobs (docs/contracts/stage10.md): limits and budgets for background
   // work, what every run did with undo, and the jobs a chat hands off so it can keep talking.
   require('./core/governor/index.cjs').register(ipcMain, { getWindow, log });

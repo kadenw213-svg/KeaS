@@ -16,6 +16,7 @@ import { useAssistant, patchChat, INTERNAL_STEPS, type ChatItem } from './store'
 import { DraftCard } from './DraftCard';
 import { AskCard } from './AskCard';
 import { JobLine } from './JobLine';
+import { SentLinks } from './LinkCards';
 
 /** An answer as the person reads it: without a block the editor keeps for itself (a pipeline's plan), also while it is still arriving. */
 export const visibleText = (t = '') => t.replace(/<kea-(notes|plan)>[\s\S]*?(<\/kea-\1>|$)/g, '').trimEnd();
@@ -190,6 +191,7 @@ function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
             </div>
           )
         )}
+        {!!it.links?.length && <SentLinks links={it.links} />}
         {it.text && <div className="ai-bubble">{it.text}</div>}
         {it.focus && (
           <div className="ai-msg-focus" title={it.focus}>

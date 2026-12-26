@@ -1,6 +1,22 @@
 ; Registers Kea with Windows so it appears under "Open with" and in Settings > Default apps.
 ; electron-builder creates the Kea.<ext> ProgIDs; this adds the capability records Windows needs.
 
+; Ask Explorer to draw every Kea shortcut in a folder again (see customInstall: the icon of a pinned shortcut).
+!macro keaRefreshPinned ID DIR
+  Push $0
+  Push $1
+  FindFirst $0 $1 "${DIR}\Kea*.lnk"
+  kea_pin_loop_${ID}:
+    StrCmp $1 "" kea_pin_done_${ID}
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "${DIR}\$1", p 0)'
+    FindNext $0 $1
+    Goto kea_pin_loop_${ID}
+  kea_pin_done_${ID}:
+  FindClose $0
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customInstall
   ; Kea's earlier install ID put it in Programs\Slate Office (until 0.46). Once this copy is in place, that one goes
   ; with its uninstall entry: only when that folder really is Kea, and never the user's data (%APPDATA%\Kea).
@@ -60,6 +76,18 @@
   WriteRegStr HKCU "Software\Classes\.md\OpenWithProgids" "Kea.md" ""
   WriteRegStr HKCU "Software\Classes\Applications\Kea.exe\SupportedTypes" ".md" ""
   WriteRegStr HKCU "Software\Kea\Capabilities\FileAssociations" ".md" "Kea.md"
+  ; Kea's icon changed (the Wingbeat mark, 0.207). An update replaces Kea.exe but leaves the shortcuts as they are,
+  ; and Explorer keeps drawing the icon it cached for each one: the taskbar pin, Start and the desktop went on
+  ; showing the old line-drawn kea. The "associations changed" notice below does not refresh a pinned shortcut;
+  ; SHCNE_UPDATEITEM (0x2000) for the shortcut itself does (0x1005: the item is a path, and wait until it is done).
+  ; So after every install and update: Kea.exe, the Start and desktop shortcuts, and every Kea shortcut pinned to
+  ; the taskbar or Start.
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$INSTDIR\Kea.exe", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$newStartMenuLink", p 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$newDesktopLink", p 0)'
+  !insertmacro keaRefreshPinned taskbar "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+  !insertmacro keaRefreshPinned start "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu"
+  !insertmacro keaRefreshPinned quick "$APPDATA\Microsoft\Internet Explorer\Quick Launch"
   ; Tell Explorer the associations changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

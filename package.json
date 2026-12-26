@@ -123,6 +123,7 @@
       "!packs/*/main/engine/web/tsconfig.json",
       "!packs/*/main/engine/web/vite.config.ts",
       "build/icon.png",
+      "build/icon.ico",
       "package.json",
       "!node_modules/@node-llama-cpp/win-x64-cuda/**",
       "!node_modules/@node-llama-cpp/win-x64-cuda-ext/**",
@@ -239,7 +240,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,

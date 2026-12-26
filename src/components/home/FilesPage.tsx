@@ -43,7 +43,8 @@ import { useFilesView as useHomeView } from '../../core/shell/nav';
 import type { KnownProject } from '../../lib/projects';
 import { moveToSpace, useActiveSpace, useSpaces } from '../../lib/spaces';
 import { spaceDirNow } from '../../lib/spaceNow';
-import { Layers } from 'lucide-react';
+import { Layers, ListPlus } from 'lucide-react';
+import { listPath, listedPath, loadListed, unlist, useListed, watchListed } from '../../core/vault/listed';
 import { Trash2, Upload, AlertTriangle, CloudUpload, HardDrive, Briefcase, GraduationCap, Users, FolderCog } from 'lucide-react';
 import { useSetting, useSettings } from '../../core/settings';
 import { cloudUsable, inKeaCloud, useKeaCloud, watchKeaCloud, friendlyPath, folderLabel } from '../../core/account/keaCloud';
@@ -134,6 +135,20 @@ export function FilesPage({ visible }: { visible: boolean }) {
   const space = useActiveSpace();
   const spaceDir = space?.dir || '';
   const spaces = useSpaces((st) => st.spaces);
+  // Each workspace's listed documents (core/vault/listed.ts), for the ⋯ menu's "Add to workspace".
+  const listed = useListed((s) => s.by);
+  useEffect(() => {
+    if (!visible) return;
+    watchListed();
+    for (const sp of spaces) void loadListed(sp.name);
+  }, [visible, spaces]);
+  /** Put a file on a workspace's list, or take it off. The file stays where it is either way. */
+  const toggleListed = async (it: Item, ws: string) => {
+    const have = listedPath(listed[ws.toLowerCase()] || [], it.path);
+    if (have) {
+      if (await unlist(ws, have.id)) toast(`Took ${it.name} off ${ws}’s list. The file wasn’t touched.`, 'success');
+    } else if (await listPath(ws, it.path, !!it.dir)) toast(`Listed ${it.name} under ${ws}. It stays where it is.`, 'success');
+  };
   const aiFolders: KnownProject[] = useSettings((s) => (Array.isArray(s.values['projects.known']) ? s.values['projects.known'] : NO_FOLDERS));
   const wanted = useHomeView((s) => s.source);
   const showPreviews = useSetting<boolean>('home.previews');
@@ -409,6 +424,21 @@ export function FilesPage({ visible }: { visible: boolean }) {
           <button className="menu-item danger" onClick={() => (close(), deleteCloud(it))}>
             <Trash2 size={16} /> Delete
           </button>
+        </>
+      )}
+      {spaces.length > 0 && !spaces.some((sp) => sp.dir.toLowerCase() === it.path.toLowerCase()) && (
+        <>
+          <div className="menu-sep" />
+          {/* (Listed, not moved: the workspace remembers the file, which stays where it is. One file can be on several lists.) */}
+          <div className="menu-title">Add to workspace</div>
+          {spaces.map((sp) => {
+            const on = !!listedPath(listed[sp.name.toLowerCase()] || [], it.path);
+            return (
+              <button key={sp.dir} className="menu-item" title={on ? 'Take it off this workspace’s list' : 'List it under this workspace without moving it'} onClick={() => (close(), void toggleListed(it, sp.name))} data-testid="files-list-under">
+                {on ? <Check size={16} /> : <ListPlus size={16} />} {sp.name}
+              </button>
+            );
+          })}
         </>
       )}
       {spaces.length > 0 && !spaces.some((sp) => sp.dir.toLowerCase() === it.path.toLowerCase()) && (

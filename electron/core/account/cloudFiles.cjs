@@ -115,6 +115,19 @@ function pickAccount(id, wanted) {
 }
 
 /**
+ * The connection to read a linked file with (the chat's link cards, core/vault/linkCards.cjs): any sign-in of this
+ * provider, since reading needs no permission to write. '' when there is none.
+ */
+function readAccount(id) {
+  if (!PROVIDERS[id]) return '';
+  try {
+    return accountsOf(id, hooks.list() || [])[0]?.name || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * One request to a provider with its connection's token. The address must be https and one of the provider's own hosts
  * (the token never goes anywhere else), and redirects are refused so it can't be carried to another site.
  */
@@ -343,4 +356,4 @@ function register({ log }) {
   handleApp(ipcMain, 'cloud:folders', wrap(folders));
 }
 
-module.exports = { register, status, _test: { hooks, PROVIDERS, OFFICE, accountsOf, status, pickAccount, send, cleanName, msId, dbxId, dbxFolder, headerJson, microsoft, dropbox, create, open, save, folders } };
+module.exports = { register, status, send, readAccount, failure, _test: { hooks, PROVIDERS, OFFICE, accountsOf, status, pickAccount, send, cleanName, msId, dbxId, dbxFolder, headerJson, microsoft, dropbox, create, open, save, folders } };

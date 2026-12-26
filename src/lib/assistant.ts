@@ -17,6 +17,7 @@ import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem
 import { picture, summary, checkScholar } from './editorTools';
 import { packFacts, packPrompts } from '../core/packs/registry';
 import { contentBlock, describeAttachment, type Attachment } from './attachments';
+import { cardBlocks, type LinkCard } from '../core/chat/links';
 import { assignmentOf, assignmentSig, assignmentText } from '../../packs/school/lib/assignmentContext';
 import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
@@ -176,6 +177,8 @@ const generation = new Map<string, number>();
 export interface AskOpts {
   look?: boolean;
   attachments?: Attachment[];
+  /** The message box's link and file cards (core/chat/links.ts): each one's text goes with the message. */
+  refs?: LinkCard[];
   tier?: Tier;
   /**
    * Sent by a button (a starter, Suggestions, Review against the rubric): the prompt goes to Claude but isn't shown in
@@ -254,7 +257,7 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   // Taken before anything is awaited, so a double Enter or a double-clicked starter can't start a second run.
   if (runs.has(tabId) || chatOf(tabId).busy) {
     // (What the person types while it works goes into the run under way, or waits for the answer to end.)
-    if (text.trim() && !opts.quiet && !opts.system && !opts.attachments?.length && !opts.look) void followUp(tabId, text.trim());
+    if (text.trim() && !opts.quiet && !opts.system && !opts.attachments?.length && !opts.refs?.length && !opts.look) void followUp(tabId, text.trim());
     return;
   }
   // (Only what the person typed themselves: a button's prompt or Kea's own message never counts as asking.)
@@ -273,7 +276,7 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   // (Where this turn starts in the chat: an automatic problem report looks at what came after, problemReports.ts.)
   const turnFrom = chatOf(tabId).items.length;
   // (Typed by the person, in a chat they are in, with nothing attached: the only kind that can be "take me to …".)
-  const typedOnly = !opts.quiet && !opts.system && !opts.attachments?.length && !opts.look && !/^(pipeline|job|grade|brain):/.test(tabId);
+  const typedOnly = !opts.quiet && !opts.system && !opts.attachments?.length && !opts.refs?.length && !opts.look && !/^(pipeline|job|grade|brain):/.test(tabId);
   try {
     // A message that only asks to go somewhere goes there at once, with no engine run (core/goto/go.ts, Stage 18).
     if (!(typedOnly && (await goFromChat(tabId, text)))) await askRun(tabId, text, opts, run, live);
@@ -402,6 +405,9 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   const files = opts.attachments || [];
   for (const a of files) content.push(await contentBlock(a));
   const named = files.map(describeAttachment).join('\n');
+  // The links and files on the message box's cards: each one's text, read now (a document through its connection).
+  const cards = opts.refs?.length ? await cardBlocks(opts.refs, tabId) : null;
+  for (const b of cards?.blocks || []) content.push({ type: 'text', text: b });
   // The assignment this file is for, given whole once per conversation (and again when the student picks another).
   const assignment = assignmentOf(tabId);
   const sig = assignment ? assignmentSig(assignment) : '';
@@ -454,7 +460,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   }
   const focus = focusOf(tabId);
   setFocus(tabId, null);
-  content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}${opts.spoken ? `\n${spokenHint(setting('voice.speak') !== false)}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
+  content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}${opts.spoken ? `\n${spokenHint(setting('voice.speak') !== false)}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : cards && !files.length ? 'Here is what I attached.' : 'Here are the files.')}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
   // (Settings → AI: "Automatic" on Claude Code lets Kea pick per message, the funnel; a model chosen there is used
@@ -503,7 +509,8 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     image: shown,
     focus: focus?.text,
     route: !funnelOn || forced ? undefined : { tier: way.tier, model: way.model, why: way.why },
-    files: [...(assignment && giving ? [{ name: `Assignment: ${assignment.label}` }] : []), ...files.map((a) => ({ name: a.name, thumb: a.mime.startsWith('image/') ? a.dataUrl : undefined }))]
+    files: [...(assignment && giving ? [{ name: `Assignment: ${assignment.label}` }] : []), ...files.map((a) => ({ name: a.name, thumb: a.mime.startsWith('image/') ? a.dataUrl : undefined }))],
+    ...(cards?.sent.length ? { links: cards.sent } : {})
   });
   if (run.stopped || !live()) return;
   // (A chat is in the list from its first message, not only once it is answered.)

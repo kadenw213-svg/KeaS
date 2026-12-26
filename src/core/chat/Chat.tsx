@@ -21,6 +21,8 @@ import { under, useSpaces, useWorkspace, workspaceOf } from '../../lib/spaces';
 import { useAssistant, emptyChat, draftOf, setDraft, setFocus, patchChat } from './store';
 import { EnginePicker, needsSetUp, useEngineInfo } from './EnginePicker';
 import { RateAnswer } from './RateAnswer';
+import { LinkCards } from './LinkCards';
+import { addFileCard, syncLinks, takeCards, useLinkCards } from './links';
 import { Item, KeySetup, Steps, UsageBars, fmt, group, starters } from './parts';
 import { AiSetup } from './AiSetup';
 import '../../styles/ai.css';
@@ -62,6 +64,13 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   // Files waiting to go with the next message (a flier to recreate, concept images, a PDF brief).
   const [pending, setPending] = useState<Attachment[]>([]);
   const [dropHere, setDropHere] = useState(false);
+  // Links and files going with the next message, as cards above the box (links.ts). A link anywhere in what is typed
+  // makes one, a moment after the typing stops; a paste makes it at once.
+  const cardCount = useLinkCards((s) => s.cards[tabId]?.length || 0);
+  useEffect(() => {
+    const t = setTimeout(() => syncLinks(tabId, input), 400);
+    return () => clearTimeout(t);
+  }, [tabId, input]);
   // How much the file holds, so the suggestions fit it (an empty page isn't offered "make the introduction stronger").
   const [paras, setParas] = useState<number | null>(null);
   const linked = false;
@@ -125,28 +134,38 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
       answerAsk(tabId, asking, t);
       return;
     }
-    if (jobAsking && t && !pending.length && !focus) {
+    if (jobAsking && t && !pending.length && !cardCount && !focus) {
       clearBox();
       patchChat(tabId, (c) => ({ items: [...c.items, { id: uid(), kind: 'user', text: t }] }));
       toBottom();
       void jobs.answer(jobAsking.job!.id, t).catch((e) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error'));
       return;
     }
-    if (!t && !pending.length && !focus) return;
-    // (While it works, what is typed goes into the answer under way, or next: assistant.ts followUp. Pictures and a
-    // highlighted passage wait for the answer to end.)
-    if (chat.busy && (!t || pending.length || focus || look)) return;
+    // (A link typed a moment ago gets its card before the message goes.)
+    syncLinks(tabId, input);
+    const cards = useLinkCards.getState().cards[tabId] || [];
+    if (!t && !pending.length && !cards.length && !focus) return;
+    // (While it works, what is typed goes into the answer under way, or next: assistant.ts followUp. Pictures, cards
+    // and a highlighted passage wait for the answer to end.)
+    if (chat.busy && (!t || pending.length || cards.length || focus || look)) return;
     toBottom();
     clearBox();
     setPending([]);
-    ask(tabId, t, { attachments: pending, ...(look ? { look: true } : {}) });
+    const refs = takeCards(tabId);
+    ask(tabId, t, { attachments: pending, ...(refs.length ? { refs } : {}), ...(look ? { look: true } : {}) });
   };
   const usable = !!tab;
-  const canSend = usable && (!!input.trim() || pending.length > 0 || !!focus);
+  const canSend = usable && (!!input.trim() || pending.length > 0 || cardCount > 0 || !!focus);
 
   const attach = async (files: { name: string; data: Uint8Array | Blob }[]) => {
     const added: Attachment[] = [];
     for (const f of files) {
+      // (Any other file dropped from this PC goes as a file card: Kea reads its text when the message is sent.)
+      const from = !isAttachable(f.name) && typeof File !== 'undefined' && f.data instanceof File ? api.getPathForFile(f.data) : '';
+      if (from) {
+        if (!(await addFileCard(tabId, from))) toast(`${f.name}: Kea couldn’t add this file.`, 'error');
+        continue;
+      }
       if (!isAttachable(f.name)) {
         toast(`${f.name}: only images and PDFs go with a message. Use + to add other files to the project.`, 'error');
         continue;
@@ -255,6 +274,7 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
                 assignment" shows only for School's files.) */}
             {!page && <PackSlot name="chat.strip" tabId={tabId} kind={tab?.kind} workspace={fileSpace} />}
             <div className="chat-box" onClick={(e) => e.target === e.currentTarget && boxRef.current?.focus()}>
+              <LinkCards tabId={tabId} />
               {pending.length > 0 && (
                 <div className="as-pending">
                   {pending.map((a) => (
@@ -292,7 +312,8 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
                 }}
                 onPaste={(e) => {
                   const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
-                  if (!files.length) return;
+                  // (A pasted link has its card as soon as the text is in the box.)
+                  if (!files.length) return void setTimeout(() => syncLinks(tabId, boxRef.current?.value || ''), 0);
                   e.preventDefault();
                   const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'application/pdf': 'pdf' };
                   void attach(files.map((f, i) => ({ name: f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now().toString(36)}${i || ''}.${EXT[f.type] || f.type.split('/')[1] || 'bin'}`, data: f })));

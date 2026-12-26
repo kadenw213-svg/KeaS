@@ -3,7 +3,8 @@
 // Results are short: what changed and where, never the note read back.
 //
 // No Electron in here: records(api) is handed the vault's parts, so the tests run the tools as they are.
-//   api: { vault, attached, filing, projectFor(scope, input) → project id, refreshSoon?(project) }
+//   api: { vault, attached, filing, projectFor(scope, input) → project id, refreshSoon?(project),
+//          readListed?(item, chat) → { title, text } | { why } | null: a listed link read now (vault/linkCards.cjs) }
 'use strict';
 const path = require('path');
 
@@ -88,7 +89,7 @@ function records(api) {
       effect: 'read',
       description: 'Read one note whole, with its sources and the notes it links to. `note`: a note’s name from vault_search, "brief", "about-me", or "attached:<id>" for the text Kea keeps of an attached page, email or cloud file (a file on this PC is read with the file tools, from the path given).',
       input_schema: { type: 'object', properties: { note: { type: 'string' }, ...PROJECT }, required: ['note'] },
-      run(input, ctx) {
+      async run(input, ctx) {
         const p = P(ctx, input);
         const name = String(input.note || '').trim();
         if (/^brief$/i.test(name)) return vault.brief.read(p).text.trim() || 'There is no brief yet.';
@@ -99,6 +100,10 @@ function records(api) {
         if (/^attached:/i.test(name)) {
           const r = attached.read(p, name.slice(9).trim());
           if (r.text) return `${r.item.title} (${r.item.where || r.item.kind})\n\n${clip(r.text, READ_MAX)}`;
+          // (A listed link Kea keeps no text for, a Google Doc say: read now, through the person's connection. linkCards.cjs)
+          const live = !r.item.path && api.readListed ? await api.readListed(r.item, ctx && ctx.chat).catch(() => null) : null;
+          if (live && live.text) return `${live.title || r.item.title} (${r.item.where || r.item.kind})\n\n${clip(live.text, READ_MAX)}`;
+          if (live && live.why) return `Kea couldn’t read ${r.item.title}: ${live.why}${r.item.ref.url ? ` (${r.item.ref.url})` : ''}`;
           return r.item.path ? `${r.item.title} is a ${r.item.kind} on this PC: ${r.item.path}. Read it with the file tools.` : `Kea has no text kept for ${r.item.title} (${r.item.kind}${r.item.ref.url ? `, ${r.item.ref.url}` : ''}). Open it from its source.`;
         }
         const n = vault.notes.read(p, name);
@@ -199,7 +204,7 @@ function records(api) {
         await attached.refresh(p).catch(() => {});
         const items = attached.list(p);
         if (!items.length) return `Nothing is attached to ${p.name}.`;
-        return items.map((i) => `- attached:${i.id} “${i.title}” [${i.kind}] ${i.where || ''}${i.gone ? ' (missing at its source)' : ''}, changed ${String(i.changedAt || i.addedAt).slice(0, 10)}: ${i.path ? `read ${i.path}` : i.text || i.kind === 'note' ? `vault_read note "attached:${i.id}"` : i.ref.url || 'no text kept'}`).join('\n');
+        return items.map((i) => `- attached:${i.id} “${i.title}” [${i.kind}] ${i.where || ''}${i.gone ? ' (missing at its source)' : ''}, changed ${String(i.changedAt || i.addedAt).slice(0, 10)}: ${i.path ? `read ${i.path}` : i.text || i.kind === 'note' || (i.ref.url && api.readListed) ? `vault_read note "attached:${i.id}"` : i.ref.url || 'no text kept'}`).join('\n');
       }
     },
     {

@@ -83,7 +83,7 @@ function open(o) {
       return '';
     }
   }
-  const api = { vault, attached, filing, fold, lines, projectFor };
+  const api = { vault, attached, filing, fold, lines, projectFor, ...(o.readListed ? { readListed: o.readListed } : {}) };
   const tools = vaultTools.records(api);
   const foldedOnce = new Set();
 
@@ -208,6 +208,7 @@ function get() {
     profile: require('electron').app.getPath('userData'),
     active: () => spaces.activeHere()?.name || '',
     fetch: pageFetch,
+    readListed: (item, chat) => require('./linkCards.cjs').readListed(item, chat),
     log: deps.log,
     emit(ev) {
       const w = deps.getWindow();

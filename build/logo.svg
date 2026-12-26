@@ -1,10 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Kea's app icon: "Wingbeat" (the owner's pick, logo C) on its paper tile. The same three feathers as the logo in
-       the window (src/components/kea-mark.svg), in the Paper theme's colours. -->
-  <rect x="0.5" y="0.5" width="63" height="63" rx="15" fill="#ECE9DF" stroke="#1F1E1A" stroke-opacity="0.1"/>
-  <g transform="translate(8.6 11.4) scale(0.365)">
-    <path transform="translate(8 14) scale(1)" fill="#1E4A33" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
-    <path transform="translate(14 44) scale(0.8)" fill="#2F6B4A" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
-    <path transform="translate(20 70) scale(0.6)" fill="#D2542A" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
+  <!-- Kea's app icon: "Wingbeat" (the owner's pick, logo C) by itself on a clear background, nearly edge to edge:
+       no tile behind it. The same three feathers as the logo in the window (src/components/kea-mark.svg), in greens
+       and an orange that read on a light taskbar and on a dark one. scripts/make-icon.cjs draws build/icon.png and
+       build/icon.ico from this file. -->
+  <g transform="translate(-1.68 1.08) scale(0.5223)">
+    <path transform="translate(8 14) scale(1)" fill="#358A5E" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
+    <path transform="translate(14 44) scale(0.8)" fill="#5BB383" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
+    <path transform="translate(20 70) scale(0.6)" fill="#EB6A35" d="M0 30C26 2 74-4 112 12 78 14 40 26 14 52z"/>
   </g>
 </svg>

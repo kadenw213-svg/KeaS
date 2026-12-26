@@ -11,6 +11,7 @@
 //                                                window is) with `own`, else a Kea browser tab brought up
 //   { id, shot: <name> }                         <folder>/<name>.png of the page in front, listed like the rest
 //   { id, close: true }                          every page the walk opened is closed
+//   { id, size: '900x700' }                      Kea's own window at that size (a narrow window's screenshot)
 //   { id, press: <selector> }                    a real click on Kea's own window, on that element (the operating
 //                                                system's kind, which a purchase's Approve asks for)
 // each answered by window.__walkPage(id, { ok, tab?, error? }).
@@ -55,6 +56,18 @@ function attach(win, folder) {
   const own = [];
   const keaTabs = [];
   const page = async (o, before) => {
+    if (o.size) {
+      // (Kea's own window at another size, for a screenshot of how a screen fits a narrow window.)
+      const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(o.size));
+      if (!m) return { ok: false, error: 'a size is like 900x700' };
+      win.setSize(Number(m[1]), Number(m[2]));
+      await sleep(400);
+      // (A window that isn't in front may still hold the frame from before the resize: one picture is taken and
+      // thrown away, so the next screenshots are of what is there now.)
+      await wc.capturePage().catch(() => {});
+      await sleep(200);
+      return { ok: true };
+    }
     const browser = require('../logins/keaBrowser.cjs');
     if (o.open && o.own) {
       const { BrowserWindow } = require('electron');
