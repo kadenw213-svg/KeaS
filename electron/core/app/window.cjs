@@ -116,7 +116,8 @@ function create(opts = {}) {
     minHeight: 600,
     backgroundColor: windowTheme().bg,
     show: false,
-    icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'),
+    // (Windows: the .ico, which holds the mark drawn at each size, so the taskbar and title bar get a crisp one.)
+    icon: path.join(__dirname, '..', '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     titleBarStyle: 'hidden',
     titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: windowTheme()['text-2'], height: 48 } : undefined,
     trafficLightPosition: { x: 14, y: 14 },

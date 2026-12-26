@@ -422,6 +422,15 @@
     return out;
   }
 
+  // (scripts/walk.cjs --links-only: just the link cards and a workspace's listed documents, a short walk.)
+  if (cfg.linksOnly) {
+    await linkCards();
+    const out = { shots: done.length, failed };
+    console.debug(`[walk:done] ${JSON.stringify(out)}`);
+    await sleep(300);
+    return out;
+  }
+
   // ---------- The chat home, and the bar in both of its uses ----------
   const hn = num();
   await step(`${hn}-home`, async () => need(tid('new-chat'), 'New chat').click(), 1500);
@@ -750,6 +759,167 @@
     need(tid('new-chat'), 'New chat').click();
     await sleep(300);
   }
+
+  // ---------- Link cards in the message box, and a workspace's listed documents ----------
+  // (Stand-ins for the pages and the services, scripts/walk.cjs KEA_LINKS_STANDIN: Google Drive connected, Microsoft
+  // 365 and Dropbox not. Nothing is fetched and no service is asked. The one message sent goes to Kea's included
+  // AI, which nothing answers for in the walk; only the sent message is looked at.)
+  async function linkCards() {
+    const ln = num();
+    const L = cfg.links;
+    const asked = new Map();
+    let askN = 0;
+    const earlier = window.__walkPage;
+    window.__walkPage = (id, r) => (asked.has(id) ? asked.get(id)(r) : earlier?.(id, r));
+    const main = (o) =>
+      new Promise((res) => {
+        const id = `links${++askN}`;
+        asked.set(id, res);
+        console.debug(`[walk:page] ${JSON.stringify({ id, ...o })}`);
+        setTimeout(() => res({ ok: false, error: 'the main process did not answer' }), 20000);
+      });
+    const box = () => need(qa('[data-testid="chat"] .chat-box textarea').find(shown), 'the message box');
+    const type = (text) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box(), text);
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const cards = () => qa('[data-testid="link-card"]').filter(shown);
+    const states = () => cards().map((c) => c.dataset.state).join(',');
+    const settled = (n) => waitFor(() => cards().length === n && !/loading/.test(states()), 8000);
+    const said = () => cards().map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ');
+    const newChat = async () => {
+      need(tid('ws-everything'), 'Home').click();
+      await sleep(200);
+      need(tid('new-chat'), 'New chat').click();
+      await sleep(400);
+    };
+
+    // A Google Doc (Drive is connected) and a web page: each a card with its real title and what it is.
+    await step(`${ln}-linkcards-connected`, async () => {
+      await newChat();
+      if (cards().length) throw new Error('a card shows before any link was typed');
+      type(`Compare ${L.doc} with ${L.page}`);
+      need(await settled(2), `two filled-in cards (${states()})`);
+      if (!/Spring trail plan.*Google Doc · Google Drive/.test(said()) || !/Trail care guide.*Web page · example\.com/.test(said())) throw new Error(`the cards say “${said()}”`);
+    }, 500);
+    // A document in a service that isn't connected: the link, one plain line, and Connect.
+    await step(`${ln}-linkcards-not-connected`, async () => {
+      type(`What does ${L.word} say about the budget?`);
+      need(await settled(1), `one card (${states()})`);
+      if (states() !== 'connect' || !/Connect Microsoft 365 to let Kea read this/.test(said()) || !tid('link-connect')) throw new Error(`the card says “${said()}”`);
+    }, 500);
+    // Several at once, typed mid-sentence, with a file from this PC: none of them holds the typing up.
+    await step(`${ln}-linkcards-several`, async () => {
+      type(`Use ${L.doc}, the numbers in ${L.sheet} and ${L.page}; also ${L.word} and ${L.dropbox}. The prices are in "${L.file}"`);
+      need(await settled(6), `six cards (${states()})`);
+      if (states() !== 'ready,ready,ready,connect,connect,ready') throw new Error(`the cards are ${states()}: ${said()}`);
+    }, 500);
+    // The same in a narrow window, and in the chat beside a document.
+    await step(`${ln}-linkcards-narrow`, async () => {
+      const r = await main({ size: '900x700' });
+      need(r?.ok, `the window made narrow (${r?.error || ''})`);
+      await sleep(500);
+      const wide = cards().filter((c) => c.getBoundingClientRect().right > box().closest('.chat-box').getBoundingClientRect().right + 1);
+      if (wide.length) throw new Error(`${wide.length} cards stick out of the message box`);
+    }, 500);
+    await main({ size: cfg.size || '1400x900' });
+    await sleep(400);
+    // And in the narrowest message box there is: the chat beside a document.
+    const beside = (cfg.files || []).find((f) => f.sidebar && f.path);
+    if (beside) {
+      let id = '';
+      await step(`${ln}-linkcards-beside-file`, async () => {
+        const entry = await window.api.readFile(beside.path);
+        id = tabs().addTab({ kind: beside.kind, name: entry.name, path: entry.path, data: entry.data });
+        need(await waitFor(() => window.__kea.editorRegistry.get(id), 30000), `the ${beside.kind} editor`);
+        if (!q('.file-chat')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+        need(await waitFor(() => q('.file-chat [data-testid="chat"] .chat-box textarea'), 5000), 'the chat beside the file');
+        type(`Check this against ${L.doc} and ${L.word}`);
+        need(await settled(2), `two cards (${states()})`);
+        const boxRight = box().closest('.chat-box').getBoundingClientRect().right;
+        if (cards().some((c) => c.getBoundingClientRect().right > boxRight + 1)) throw new Error('a card sticks out of the message box');
+      }, 500);
+      type('');
+      await sleep(600);
+      if (id) tabs().closeTab(id);
+      await sleep(300);
+      await newChat();
+    }
+    // × takes a card off; the link stays in the message as plain text.
+    await step(`${ln}-linkcards-removed`, async () => {
+      type(`Compare ${L.doc} with ${L.page}`);
+      need(await settled(2), `two cards (${states()})`);
+      need(q('[data-testid="link-card"] button[title="Remove"]'), '× on a card').click();
+      need(await waitFor(() => cards().length === 1, 3000), 'one card left');
+      type(`Compare ${L.doc} with ${L.page} for me`);
+      await sleep(700);
+      if (cards().length !== 1) throw new Error('the card that was taken off came back');
+    }, 300);
+    type('');
+    await sleep(700);
+    // Sent: the cards leave the box and show small on the message.
+    await step(`${ln}-linkcards-sent`, async () => {
+      type(`Summarise ${L.doc} and ${L.page}`);
+      need(await settled(2), `two cards (${states()})`);
+      const chat = tabs().activeId;
+      need(tid('chat-send'), 'Send').click();
+      need(await waitFor(() => qa('.lc-sent .lc-chip').length === 2, 10000), 'the two cards on the sent message');
+      if (cards().length) throw new Error('the cards are still in the message box');
+      const sent = window.__keaAssistant.chatOf(chat).items.find((i) => i.kind === 'user');
+      if (JSON.stringify(sent.links.map((l) => l.title)) !== JSON.stringify(['Spring trail plan', 'Trail care guide'])) throw new Error(`the sent message carries ${JSON.stringify(sent.links)}`);
+      window.__keaAssistant.stop(chat);
+    }, 400);
+    {
+      const chat = tabs().activeId;
+      await waitFor(() => !window.__keaAssistant.chatOf(chat).busy, 15000);
+      // (The walk has no AI to answer: the offer to set one up is turned down.)
+      qa('button').find((b) => /^Not now$/.test(b.textContent.trim()))?.click();
+      await sleep(200);
+      // (New chat: the conversation moves to a tab of its own, as when a person starts another.)
+      await newChat();
+    }
+
+    // A workspace's listed documents: a file that stays where it is and a Google Doc, listed under the workspace.
+    await step(`${ln}-listed-files`, async () => {
+      for (const a of [
+        { kind: 'file', ref: { path: L.file } },
+        { kind: 'cloud', ref: { provider: 'google', url: L.doc }, title: 'Spring trail plan', where: 'Google Drive' },
+        { kind: 'url', ref: { url: L.page }, title: 'Trail care guide', where: 'Web' }
+      ]) {
+        const r = await window.api.vault('attach', { project: L.ws, ...a });
+        if (!r.ok) throw new Error(r.error);
+      }
+      need(tid('place-files'), 'Files').click();
+      need(await waitFor(() => qa('[data-testid="files-listed-row"]').length === 3, 8000), 'the three listed documents under the workspace');
+      if (!(await window.api.readFile(L.file))) throw new Error('the listed file is not where it was');
+    }, 900);
+    // The ⋯ menu of a file in Files: "Add to workspace", ticked for the workspace it is listed under.
+    await step(`${ln}-listed-menu`, async () => {
+      const group = need(qa('[data-testid="files-ws"]').find((g) => /Trail crew/.test(g.querySelector('h2')?.textContent || '')), 'Trail crew among the workspaces in Files');
+      need(group.querySelector('[data-testid="files-ws-all"]'), 'All files under Trail crew').click();
+      need(await waitFor(() => tid('files-listed') && q('button[aria-label="More for Crew roster.csv"]'), 8000), 'the workspace’s files, with its listed documents above them').click();
+      need(await waitFor(() => tid('files-list-under'), 4000), '“Add to workspace” in the menu');
+      if (!qa('[data-testid="files-list-under"]').some((b) => /Trail crew/.test(b.textContent))) throw new Error('the menu doesn’t offer Trail crew');
+    }, 500);
+    await esc();
+    tid('files-back')?.click();
+    await sleep(300);
+    // A click on a listed document: that workspace's chat, with the document on the message box as a card.
+    await step(`${ln}-listed-to-chat`, async () => {
+      need(qa('[data-testid="files-listed-row"]').find((b) => /Spring trail plan/.test(b.textContent)), 'the listed Google Doc').click();
+      need(await waitFor(() => tid('chat') && cards().length === 1 && states() === 'ready', 8000), `the card on the message box (${states()})`);
+      if (!/Spring trail plan/.test(said())) throw new Error(`the card says “${said()}”`);
+    }, 600);
+    // The + in the message box lists the workspace's documents first; one more click adds another card.
+    await step(`${ln}-listed-bar`, async () => {
+      need(tid('chat-add'), 'the + in the message box').click();
+      need(await waitFor(() => tid('bar') && /Listed in Trail crew/.test(tid('bar').textContent), 5000), '“Listed in Trail crew” in the bar');
+    }, 500);
+    await esc();
+    type('');
+    await newChat();
+  }
+  if (cfg.links && !cfg.linksOnly) await linkCards();
 
   // ---------- School's own views ----------
   if (window.__keaScholar) {

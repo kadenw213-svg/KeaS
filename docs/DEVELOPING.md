@@ -94,7 +94,7 @@ src/core/shell/      the window (docs/contracts/stage5.md): the left side, the h
                      Alerts as core places; going places (nav.ts). The core's places are tabs of their own: a pack adds
                      to one through its slots and never takes it over (docs/contracts/stage14.md)
 src/core/chat/       the one chat: the conversation's store, keeping it (core/chats), the chat page and the chat beside
-                     a file, the AI chip, background jobs' lines
+                     a file, the AI chip, background jobs' lines, the message box's link and file cards (links.ts)
 src/core/vault/      the vault's screens: the bar (Ctrl+K), the Context panel, notes, about me, the "Saved to" line
 src/core/voice/      voice: the switch and the hold-to-talk key, the microphone and the speech model, talking to Kea,
                      typing what is said (docs/contracts/stage19.md)
@@ -122,7 +122,7 @@ src/lib/legacy.ts    names Kea's files used before 0.45, still recognized when r
 mobile/              the Android app (Capacitor), from before the rebuild; what it reads and writes is written down
                      for the Phone stage in docs/contracts/phone-data.md
 docs/contracts/      what each stage of the rebuild settled, for the code that builds on it
-scripts/             release, licences, bundled assets, icon (build/logo.svg → build/icon.png), Android build
+scripts/             release, licences, bundled assets, icon (build/logo.svg → build/icon.png and icon.ico, `npx electron scripts/make-icon.cjs`), Android build
 ```
 
 ## Boundaries and data moves
@@ -221,6 +221,16 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   (`tools.cjs`); the window calls `window.api.vault(op, args)`. Every file is written only when it changed. The notes
   stores of older Keas are copied in by `fold.cjs`, which is safe to run again; once folded they are retired
   (`fold.retire`: a copy in the profile's `backups\`, then removed). One-line notes from tools are `lines.cjs`. Their data is outside the profile, so this is not a numbered data move.
+- **Link cards and listed documents.** A link or a file in the chat's message box is a card
+  (`src/core/chat/links.ts`, `LinkCards.tsx`); what it is and its text come from `electron/core/vault/linkCards.cjs`
+  (`window.api.links(op, args)`): a public page fetched without the person's cookies, a Google Drive, Microsoft 365
+  or Dropbox document through the person's connection, a file on this PC through `tools/builtin/docText.cjs`. A
+  service that isn't connected is never asked: the card says "Connect … to let Kea read this" and its button runs
+  the connect flow Kea already has (`lib/cloudFiles.ts connectProvider`). On send, `lib/assistant.ts` puts each
+  card's text in the message (`AskOpts.refs`) and marks the step as having read outside text. A workspace's
+  **listed documents** (Files → ⋯ → Add to workspace, `src/core/vault/listed.ts`) are the vault's attached list
+  under another name: a reference, never a copy or a move; a click on one makes a card. A development copy reads
+  stand-ins from `KEA_LINKS_STANDIN=<json file>` (the walk does), so nothing is fetched.
 - **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's

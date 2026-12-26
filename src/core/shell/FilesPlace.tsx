@@ -3,7 +3,7 @@
 // (this PC, Kea cloud, a drive) and when it changed. "All files" under a group opens the full browser for that
 // workspace: its folders, the drives, search, previews, New and Upload (components/home/FilesPage.tsx).
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, Folder, Home as HomeIcon } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Folder, Globe, Home as HomeIcon, X } from 'lucide-react';
 import { api, type DirEntry, type RecentEntry } from '../../lib/api';
 import { FileIcon } from '../../components/FileIcon';
 import { FilesPage } from '../../components/home/FilesPage';
@@ -14,6 +14,9 @@ import { inKeaCloud, useKeaCloud } from '../account/keaCloud';
 import { packIcon } from '../packs/icons';
 import { usePackWorkspaces } from '../packs/registry';
 import { useFilesView } from './nav';
+import type { AttachedItem } from '../../lib/api/vault';
+import { DriveLogo } from '../../components/home/DriveLogo';
+import { linkOf, loadListed, referListed, unlist, useListed, watchListed } from '../vault/listed';
 import './shell.css';
 
 interface Row {
@@ -36,7 +39,45 @@ async function newest(s: Space, n: number): Promise<Row[]> {
   return out.sort((a, b) => b.at - a.at).slice(0, n);
 }
 
-function Group({ name, icon, rows, onAll, testid }: { name: string; icon: React.ReactNode; rows: Row[] | null; onAll: () => void; testid: string }) {
+const MARK: Record<string, string> = { google: 'gdrive', microsoft: 'onedrive', dropbox: 'dropbox' };
+function ListedIcon({ item }: { item: AttachedItem }) {
+  if (item.kind === 'folder') return <Folder size={18} />;
+  if (item.path) return <FileIcon name={item.title} size={18} />;
+  const mark = MARK[String(item.ref.provider || '')];
+  return mark ? <DriveLogo id={mark} size={18} /> : <Globe size={18} />;
+}
+/**
+ * A workspace's listed documents (core/vault/listed.ts): documents kept on its list without being moved there.
+ * Nothing shows until something is listed. A click puts the document on the message box of that workspace's chat;
+ * × takes it off the list and leaves the document alone.
+ */
+export function ListedDocs({ ws, bare }: { ws: string; bare?: boolean }) {
+  const items = useListed((s) => s.by[ws.toLowerCase()]);
+  useEffect(() => {
+    watchListed();
+    void loadListed(ws);
+  }, [ws]);
+  if (!items?.length) return null;
+  return (
+    <div className={`files-listed ${bare ? 'bare' : ''}`} data-testid="files-listed">
+      <div className="files-listed-head">Listed here</div>
+      {items.map((i) => (
+        <div key={i.id} className="files-row listed" title={i.path || linkOf(i) || i.title}>
+          <button className="files-listed-open" title="Use in a chat in this workspace" onClick={() => void referListed(ws, i)} data-testid="files-listed-row">
+            <ListedIcon item={i} />
+            <span className="files-name">{i.title}</span>
+            <span className="files-source">{i.gone ? 'Not found' : i.where}</span>
+          </button>
+          <button className="icon-btn sm" title="Take off this list (the document stays where it is)" aria-label={`Take ${i.title} off this list`} onClick={() => void unlist(ws, i.id)}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Group({ name, icon, rows, onAll, testid, listed }: { name: string; icon: React.ReactNode; rows: Row[] | null; onAll: () => void; testid: string; listed?: string }) {
   return (
     <section className="files-group" data-testid={testid}>
       <h2>
@@ -44,6 +85,7 @@ function Group({ name, icon, rows, onAll, testid }: { name: string; icon: React.
         {name}
       </h2>
       <div className="files-rows">
+        {listed && <ListedDocs ws={listed} />}
         {rows?.map((r) => (
           <button key={r.path} className="files-row" title={r.path} onClick={() => void openPaths([r.path])} data-testid="files-row">
             <FileIcon name={r.name} size={18} />
@@ -94,6 +136,7 @@ export function FilesPlace({ visible }: { visible: boolean }) {
           <ArrowLeft size={15} /> All workspaces
         </button>
         <h1>{ws.space ? ws.space.name : 'Home'}</h1>
+        {ws.space && <ListedDocs ws={ws.space.name} bare />}
         <FilesPage visible={visible} />
       </div>
     );
@@ -108,7 +151,7 @@ export function FilesPlace({ visible }: { visible: boolean }) {
         <h1>Files</h1>
         <Group name="Home" icon={<HomeIcon size={17} />} rows={home} onAll={() => void browse('')} testid="files-home" />
         {spaces.map((s) => (
-          <Group key={s.name} name={s.name} icon={iconOf(s)} rows={bySpace[s.name] || null} onAll={() => void browse(s.name)} testid={`files-ws`} />
+          <Group key={s.name} name={s.name} icon={iconOf(s)} rows={bySpace[s.name] || null} onAll={() => void browse(s.name)} testid={`files-ws`} listed={s.name} />
         ))}
       </div>
     </div>

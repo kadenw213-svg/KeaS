@@ -12,7 +12,9 @@ import { AppWindow, Bell, CalendarDays, FileCode2, FileDown, FileSearch, FileTex
 import { useTabs, editorRegistry, toast } from '../../store';
 import { api, type RecentEntry } from '../../lib/api';
 import { chats as chatsApi } from '../../lib/api/chats';
-import { vault, type AttachedKind, type VaultHit } from '../../lib/api/vault';
+import { vault, type AttachedItem, type AttachedKind, type VaultHit } from '../../lib/api/vault';
+import { links } from '../chat/links';
+import { cardFor, isDoc } from './listed';
 import type { DatedItem } from '../../lib/api/dates';
 import { requestCloseTab } from '../../lib/closing';
 import { newFile, openWithDialog, openPaths } from '../../lib/open';
@@ -53,6 +55,8 @@ const isUrl = (t: string) => /^(https?:\/\/|www\.)\S+\.\S+$/i.test(t.trim());
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
 
 interface Found {
+  /** (adding) The project's listed documents: a click puts one on this message as a card. */
+  listed?: AttachedItem[];
   recent: RecentEntry[];
   hits: { path: string; name: string; snippet: string }[] | null;
   notes: VaultHit[];
@@ -170,6 +174,7 @@ function goItems(go: GoAnswer | null, pick: (c: GoCandidate) => Promise<void>): 
   }));
 }
 
+const LISTED_MARK: Record<string, string> = { google: 'gdrive', microsoft: 'onedrive', dropbox: 'dropbox' };
 /** What can be added to a project for what was typed. Each row attaches one thing and says so in the chat. */
 function addItems(q: string, f: Found, project: string, chat: string | undefined, close: () => void): Item[] {
   const tabs = useTabs.getState().tabs;
@@ -199,9 +204,27 @@ function addItems(q: string, f: Found, project: string, chat: string | undefined
     list.push({ id: 'pick-files', group: 'From this PC', label: 'Files…', icon: <FileText size={16} />, run: pick(false) });
     list.push({ id: 'pick-folder', group: 'From this PC', label: 'A folder…', icon: <Folder size={16} />, run: pick(true) });
   }
+  // (The project's listed documents first: a click puts one on this message's box as a card, core/chat/links.ts.)
+  if (chat)
+    for (const i of (f.listed || []).filter((i) => !query || match(`${i.title} ${i.where}`, query)).slice(0, query ? 12 : 8))
+      list.push({ id: `listed-${i.id}`, group: `Listed in ${project ? projectName(project) : 'Home'}`, label: i.title, hint: i.where, icon: i.path ? <FileIcon name={i.title} size={16} /> : LISTED_MARK[String(i.ref.provider || '')] ? <DriveLogo id={LISTED_MARK[String(i.ref.provider)]} size={16} /> : <Globe size={16} />, run: async () => (close(), void (await cardFor(chat, i))) });
   if (isUrl(text)) {
     const url = /^www\./i.test(text) ? `https://${text}` : text;
-    list.push({ id: 'url', group: 'A page', label: `Add this page: ${url}`, hint: 'Kea reads it and checks it for changes', icon: <Globe size={16} />, run: add(url, { kind: 'url', ref: { url }, where: 'Web' }) });
+    // (A document in Google Drive, Microsoft 365 or Dropbox is listed as that document, by its real title, and read
+    // through the connection; any other address as a page Kea reads and checks for changes.)
+    const doc = /^https?:\/\/([\w-]+\.)*(docs\.google\.com|drive\.google\.com|1drv\.ms|onedrive\.live\.com|sharepoint\.com|dropbox\.com)\//i.test(url);
+    list.push({
+      id: 'url',
+      group: doc ? 'A document' : 'A page',
+      label: `Add this ${doc ? 'document' : 'page'}: ${url}`,
+      hint: doc ? 'Kea lists it here and reads it through your connection' : 'Kea reads it and checks it for changes',
+      icon: <Globe size={16} />,
+      run: async () => {
+        const info = doc ? await links.info(url).catch(() => null) : null;
+        if (info?.kind === 'cloud' && info.provider) await add(url, { kind: 'cloud', ref: { provider: info.provider, url }, ...(info.state === 'ready' ? { title: info.title } : {}), where: info.service })();
+        else await add(url, { kind: 'url', ref: { url }, where: 'Web' })();
+      }
+    });
   } else if (text.length > 160 || /\n/.test(q)) {
     // (Something pasted in: an email, or any text worth keeping with the project.)
     const first = text.split(/\n/).find((l) => l.trim())?.trim().slice(0, 80) || 'Pasted text';
@@ -266,6 +289,7 @@ export function AddBar() {
   const [hits, setHits] = useState<Found['hits']>(null);
   const [notes, setNotes] = useState<VaultHit[]>([]);
   const [dates, setDates] = useState<DatedItem[]>([]);
+  const [listed, setListed] = useState<AttachedItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [go, setGo] = useState<GoAnswer | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -283,6 +307,12 @@ export function AddBar() {
     setGo(null);
     void api.getRecent().then(setRecent);
     void refreshCloudStatus().catch(() => {});
+    setListed([]);
+    if (adding)
+      void vault
+        .attached({ project })
+        .then((l) => setListed(l.filter(isDoc)))
+        .catch(() => {});
     if (adding) {
       const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
       void api.dates
@@ -290,7 +320,7 @@ export function AddBar() {
         .then((d) => setDates(d.filter((x) => x.kind !== 'class')))
         .catch(() => setDates([]));
     }
-  }, [open, adding, query]);
+  }, [open, adding, query, project]);
 
   // Notes at once; words inside files once the query is long enough (after a short pause).
   useEffect(() => {
@@ -327,7 +357,7 @@ export function AddBar() {
 
   const items = useMemo<Item[]>(() => {
     if (!open) return [];
-    const found = { recent, hits, notes, dates };
+    const found = { recent, hits, notes, dates, listed };
     if (adding) return addItems(q, found, project, chat, closeBar);
     const text = q.trim();
     // (More than one thing fits and Enter was pressed on the first: the AI's one small pick, then go.)
@@ -358,7 +388,7 @@ export function AddBar() {
         }
       });
     return list;
-  }, [q, tabs, chatList, open, recent, hits, notes, dates, adding, project, chat, go]);
+  }, [q, tabs, chatList, open, recent, hits, notes, dates, listed, adding, project, chat, go]);
 
   useEffect(() => setSel(0), [q]);
   useEffect(() => {

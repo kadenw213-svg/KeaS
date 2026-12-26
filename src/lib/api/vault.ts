@@ -122,6 +122,8 @@ export type VaultEvent = { type: 'changed'; project: ProjectId; what: 'brief' | 
 export interface VaultPart {
   vault?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   onVault?(cb: (ev: VaultEvent) => void): () => void;
+  /** Link cards (electron/core/vault/linkCards.cjs); the typed calls are `links` in core/chat/links.ts. */
+  links?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
 }
 
 type P = { project?: ProjectId; chat?: string };

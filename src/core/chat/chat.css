@@ -395,3 +395,105 @@
   font: inherit;
   font-size: 13px;
 }
+
+/* Link and file cards in the message box (LinkCards.tsx), and their chips on a sent message. */
+.lc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 6px 10px 0;
+  cursor: default;
+}
+.lc-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(100%, 320px);
+  padding: 6px 6px 6px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.lc-card.is-connect {
+  max-width: 100%;
+}
+.lc-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+}
+.lc-icon {
+  border-radius: 4px;
+  object-fit: contain;
+}
+.lc-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lc-title,
+.lc-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-title {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--text);
+}
+.lc-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.lc-card.is-connect .lc-sub,
+.lc-card.is-problem .lc-sub {
+  white-space: normal;
+}
+.lc-connect {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lc-connect:hover {
+  border-color: var(--accent);
+}
+.lc-sent {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 4px 0;
+}
+.lc-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lc-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}

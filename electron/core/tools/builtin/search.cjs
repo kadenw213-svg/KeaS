@@ -5,76 +5,11 @@
 const { app, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const zlib = require('zlib');
 const { execFile } = require('child_process');
 const { handleApp } = require('../../ipc/ipcGuard.cjs');
 
-const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'html', 'htm', 'xml', 'log', 'rtf', 'yaml', 'yml', 'ini']);
-const ZIP_EXT = new Set(['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp']);
-const MAX_BYTES = 30 * 1024 * 1024;
-
-/** Minimal zip reader: returns the inflated contents of entries whose names match. */
-function zipEntries(buf, match) {
-  const out = [];
-  // End of central directory record.
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd < 0) return out;
-  const count = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  for (let n = 0; n < count && p + 46 <= buf.length; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) break;
-    const method = buf.readUInt16LE(p + 10);
-    const csize = buf.readUInt32LE(p + 20);
-    const nameLen = buf.readUInt16LE(p + 28);
-    const extraLen = buf.readUInt16LE(p + 30);
-    const commentLen = buf.readUInt16LE(p + 32);
-    const local = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-    p += 46 + nameLen + extraLen + commentLen;
-    if (!match(name)) continue;
-    const lnl = buf.readUInt16LE(local + 26);
-    const lel = buf.readUInt16LE(local + 28);
-    const start = local + 30 + lnl + lel;
-    const data = buf.subarray(start, start + csize);
-    try {
-      out.push(method === 0 ? data.toString('utf8') : zlib.inflateRawSync(data).toString('utf8'));
-    } catch {}
-  }
-  return out;
-}
-
-function textOf(file, ext) {
-  const st = fs.statSync(file);
-  if (st.size > MAX_BYTES) return '';
-  const buf = fs.readFileSync(file);
-  if (TEXT_EXT.has(ext)) {
-    const s = buf.toString('utf8');
-    return ext === 'html' || ext === 'htm' || ext === 'xml' ? s.replace(/<[^>]+>/g, ' ') : ext === 'rtf' ? s.replace(/\\[a-z]+-?\d* ?|[{}]/gi, ' ') : s;
-  }
-  const want =
-    ext === 'docx'
-      ? (n) => n === 'word/document.xml' || /^word\/(header|footer|footnotes)\d*\.xml$/.test(n)
-      : ext === 'xlsx'
-        ? (n) => n === 'xl/sharedStrings.xml'
-        : ext === 'pptx'
-          ? (n) => /^ppt\/(slides\/slide|notesSlides\/notesSlide)\d+\.xml$/.test(n)
-          : (n) => n === 'content.xml';
-  return zipEntries(buf, want)
-    .join(' ')
-    .replace(/<\/(w:p|a:p|text:p|si)>/g, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
-}
+// (How a file's words are read: docText.cjs, shared with the chat's link and file cards.)
+const { TEXT_EXT, ZIP_EXT, textOf } = require('./docText.cjs');
 
 /** Candidate files under a folder that are actually on this PC (one PowerShell call per folder). */
 const listCache = new Map();

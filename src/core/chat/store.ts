@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useTabs } from '../../store';
 import { fileKey, onFileKeyChange } from '../../lib/fileKey';
+import type { SentLink } from './links';
 
 /** One line in a chat: what you said, the AI's answer, its reasoning, a step it took, or a quiet line from Kea. */
 export interface ChatItem {
@@ -29,6 +30,8 @@ export interface ChatItem {
   image?: string;
   /** Files the student attached to the message. */
   files?: { name: string; thumb?: string }[];
+  /** The link and file cards sent with the message (core/chat/links.ts). */
+  links?: SentLink[];
   /** The passage the student highlighted and sent with the message (Ask Claude). */
   focus?: string;
   /** Which model the funnel chose for this message, and why. */
