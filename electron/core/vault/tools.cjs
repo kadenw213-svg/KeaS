@@ -131,16 +131,21 @@ function records(api) {
           // (A Google file is read from Google, as it is now: a shortcut has no words on this PC, and what a page
           // fetch kept of a Google link is its sign-in page.)
           const g = googleOf(r.item);
+          let googleMiss = null;
           if (g) {
             const live = await readGoogle(g, r.item.title, ctx);
-            // (A cloud file Kea kept the words of when it was attached: those, when Google can't be read now.)
-            if (typeof live === 'string' || !(r.item.kind === 'cloud' && r.text)) return live;
+            if (typeof live === 'string') return live;
+            // (Google can't be read now: the words Kea kept of a cloud file, or a listed link's own reader, before
+            // the line that says what to connect.)
+            googleMiss = live;
+            if (!(r.item.kind === 'cloud' && r.text) && !(!r.item.path && r.item.ref.url && api.readListed)) return live;
           }
           if (r.text) return `${r.item.title} (${r.item.where || r.item.kind})\n\n${clip(r.text, READ_MAX)}`;
           // (A listed link Kea keeps no text for, a Google Doc say: read now, through the person's connection. linkCards.cjs)
           const live = !r.item.path && api.readListed ? await api.readListed(r.item, ctx && ctx.chat).catch(() => null) : null;
           if (live && live.text) return `${live.title || r.item.title} (${r.item.where || r.item.kind})\n\n${clip(live.text, READ_MAX)}`;
           if (live && live.why) return `Kea couldn’t read ${r.item.title}: ${live.why}${r.item.ref.url ? ` (${r.item.ref.url})` : ''}`;
+          if (googleMiss) return googleMiss;
           return r.item.path ? `${r.item.title} is a ${r.item.kind} on this PC: ${r.item.path}. Read it with the file tools.` : `Kea has no text kept for ${r.item.title} (${r.item.kind}${r.item.ref.url ? `, ${r.item.ref.url}` : ''}). Open it from its source.`;
         }
         const n = vault.notes.read(p, name);
