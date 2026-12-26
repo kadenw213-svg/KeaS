@@ -143,6 +143,8 @@ export interface AssistantTool {
 export type ToolEffect = 'read' | 'write-local' | 'write-external' | 'public' | 'spends-money';
 export interface ToolRunCtx {
   approve(a: { effect?: 'public' | 'spends-money'; what: string; where?: string }): Promise<boolean>;
+  /** The chat the call is for. */
+  chat?: string;
 }
 
 /** Stable hooks object that always calls the editor's latest implementation. */

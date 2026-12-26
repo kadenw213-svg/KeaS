@@ -10,6 +10,23 @@ export function safeFileName(title: string) {
   return (sp > 30 ? cut.slice(0, sp) : cut).trim();
 }
 
+/**
+ * Which of a folder's file names a name given loosely means (pure; tested): the same name whatever its capitals;
+ * else the same name without its extension ("Coverage script" → "Coverage script.txt"); else names that start with
+ * it ("TLC Coverage Script" → "TLC Coverage Script (Coverage.gs).txt"), for a name of four letters or more.
+ * Several: every one that fits at that level, for the caller to say so.
+ */
+export function matchName(wanted: string, names: string[]): string[] {
+  const w = String(wanted || '').trim().toLowerCase();
+  if (!w) return [];
+  const stem = (n: string) => n.replace(/\.[^.\\/]+$/, '');
+  const exact = names.filter((n) => n.toLowerCase() === w);
+  if (exact.length) return exact;
+  const same = names.filter((n) => stem(n).toLowerCase() === w || stem(n).toLowerCase() === stem(w));
+  if (same.length) return same;
+  return w.length >= 4 ? names.filter((n) => n.toLowerCase().startsWith(w) || n.toLowerCase().startsWith(stem(w))) : [];
+}
+
 const UNTITLED: Record<string, [base: string, ext: string]> = {
   doc: ['Untitled document', ''],
   sheet: ['Untitled spreadsheet', ''],

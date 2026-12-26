@@ -149,8 +149,8 @@ export function goTool(chat: string): AssistantTool {
       // chat's folder or a website is confirmed first, as with every file or site the AI opens: aiGate.ts.)
       const t = r.pick.target;
       if (!looksLikeGo(said.get(chat) || '')) {
-        if (t.go === 'file' && !(await allowOpen(t.path, []))) return 'The person didn’t allow opening that file.';
-        if (t.go === 'url' && !(await allowSite(t.url, 'open'))) return 'The person didn’t allow opening that site.';
+        if (t.go === 'file' && !(await allowOpen(t.path, [], [], chat))) return 'The person didn’t allow opening that file.';
+        if (t.go === 'url' && !(await allowSite(t.url, 'open', chat))) return 'The person didn’t allow opening that site.';
       }
       if (!(await openTarget(t))) return `“${r.pick.title}” isn’t there any more.`;
       return `Opened ${r.pick.title} (${r.pick.label || r.pick.type}). It is in front of the person now.`;

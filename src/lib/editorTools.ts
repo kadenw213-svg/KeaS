@@ -56,13 +56,17 @@ const connectEnv: ConnectEnv = {
     const r = await credentials.list();
     return r?.ok ? r.value.map((c) => ({ name: c.name, kind: c.kind, allowedHosts: c.allowedHosts || [] })) : [];
   },
-  mcpServers: () => useMcpServers.getState().servers
+  mcpServers: () => useMcpServers.getState().servers,
+  google: {
+    status: () => api.google.status(),
+    connect: () => api.google.connectAll()
+  }
 };
 
 // ---------- What the registry needs to know about each tool ----------
 const READS = /^(read|get|list|find|search|describe|check|look|show|view|measure|count|verify|lookup|inspect|preview|outline)(_|$)/;
 // (Always in an engine's list, even a lean one: docs/contracts/stage2.md section 3.)
-const PINNED = new Set(['ask_person', 'connect_service', 'read_document', 'list_project_files', 'read_project_file']);
+const PINNED = new Set(['ask_person', 'connect_service', 'read_document', 'list_project_files', 'read_project_file', 'read_file']);
 /**
  * A family's tools with its defaults filled in: `tags` (the first names the family), `source`, and the effect of a
  * tool that doesn't say (a read by its name, else `effect`, else a change inside Kea's own files).
@@ -269,10 +273,11 @@ const sourceTools: AssistantTool[] = [
     name: 'verify_source',
     description: 'Check that one source really exists, given its DOI, ISBN or web link. Use it on any source the student pasted or you remember before putting it in their paper. Returns its confirmed details, or says it could not be confirmed (then do not use it).',
     input_schema: { type: 'object', properties: { source: { type: 'string', description: 'A DOI (10.xxxx/…), an ISBN, or an https link' } }, required: ['source'] },
-    async run({ source }) {
-      // (Kea 0.116.3: a DOI or ISBN only goes to the registries; a web link is checked only once the person allowed that site.)
+    async run({ source }, _isStopped, ctx) {
+      // (Kea 0.116.3: a DOI or ISBN only goes to the registries; a web link, in a run that has read text from outside,
+      // is checked only once the person allowed that site.)
       const src = String(source || '').trim();
-      if (/^https?:\/\//i.test(src) && !/10\.\d{4,9}\//.test(src) && !(await allowSite(src, 'check'))) return 'The person didn’t allow checking that site. Don’t cite it unless they confirm it.';
+      if (/^https?:\/\//i.test(src) && !/10\.\d{4,9}\//.test(src) && !(await allowSite(src, 'check', ctx?.chat))) return 'The person didn’t allow checking that site. Don’t cite it unless they confirm it.';
       const s = await api.sources.verify(src);
       return s ? `Confirmed: ${line(s)}` : 'Could not be confirmed: no registry or page holds a record for that. Do not cite it; tell the student.';
     }
@@ -382,11 +387,12 @@ const classTools: AssistantTool[] = [
     name: 'class_open',
     description: 'Open something for the student: a class-site or platform page (url) in Kea’s signed-in class-site window, or a file Kea downloaded (file: its data/… path from class_search; a PDF opens as its own tab).',
     input_schema: { type: 'object', properties: { url: { type: 'string' }, file: { type: 'string' } } },
-    async run({ url, file }) {
+    async run({ url, file }, _isStopped, ctx) {
       if (url) {
         if (!/^https?:\/\//i.test(String(url))) throw new Error('Give a full https:// address.');
-        // (Kea 0.116.3: asked once per site: a link the AI chose can carry data out in its address.)
-        if (!(await allowSite(String(url), 'open'))) return 'The person didn’t allow opening that site.';
+        // (Kea 0.116.3: a link the AI chose can carry data out in its address: asked once per site, in a run that has
+        // read text from outside.)
+        if (!(await allowSite(String(url), 'open', ctx?.chat))) return 'The person didn’t allow opening that site.';
         await openLink(String(url));
         return 'Opened it in Kea’s class-site window.';
       }
@@ -473,7 +479,7 @@ export async function runToolHeadless(tabId: string, tools: AssistantTool[], use
     }
     if (use.name !== 'undo') editorRegistry.get(tabId)?.ai?.beginStep?.();
     // (Asked without the gate, a tool's own question goes straight to the chat: a pipeline step's direct call.)
-    const out = String((await tool.run(use.input, isStopped, ctx || { approve: (a) => askApproval(tabId, a.what, a.where || '', isStopped) })) ?? 'Done.');
+    const out = String((await tool.run(use.input, isStopped, ctx || { approve: (a) => askApproval(tabId, a.what, a.where || '', isStopped), chat: tabId })) ?? 'Done.');
     return { ok: true, text: out };
   } catch (err: any) {
     return { ok: false, text: String(err?.message || err) };

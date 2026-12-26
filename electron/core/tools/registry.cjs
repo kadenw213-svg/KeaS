@@ -73,10 +73,12 @@ const shared = (scope) => !scope?.only && !scope?.outside && !(!scope?.tab && (s
 
 /**
  * How well a record answers a search: its id, title and tags count most, then its description. 0: not at all.
- * Every word of the query has to be somewhere in the record.
+ * Every word of the query that says something has to be somewhere in the record.
  */
 function score(r, query) {
-  const q = wordsOf(query);
+  const all = wordsOf(query);
+  // (Words that say nothing about a tool, “read the file for me”, aren't asked of it, unless they are all there is.)
+  const q = all.some((w) => !SMALL.has(w)) ? all.filter((w) => !SMALL.has(w)) : all;
   if (!q.length) return 1;
   const each = wordScores(r, q);
   return each.every((n) => n > 0) ? each.reduce((a, n) => a + n, 0) : 0;

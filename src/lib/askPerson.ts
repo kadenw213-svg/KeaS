@@ -164,12 +164,14 @@ export interface ConnectEnv {
   services(): Promise<{ id: string; name: string; connName: string; kind: string; group: string }[]>;
   saved(): Promise<{ name: string; kind: string; allowedHosts: string[] }[]>;
   mcpServers(): { url: string; name: string; tools: { name: string }[] }[];
+  /** Kea's own Google connection (Drive, Sheets, Forms, Gmail, Contacts): whether it is there, and connecting it. */
+  google?: { status(): Promise<{ signedIn: boolean; email?: string | null }>; connect(): Promise<{ email?: string }> };
 }
 export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
   return {
     name: 'connect_service',
     description:
-      'Connect a service a task needs: an API key (ElevenLabs, OpenAI, Gemini, Runway, Notion, Airtable, Stripe, GitHub, Slack/Discord/Teams webhooks and others), an MCP server by its address, Microsoft 365, or any other service’s API (with `site`). Kea does the setup itself: it opens its own browser window, signs in with the person’s saved sign-in or makes them an account, makes the key and keeps it in its encrypted store; the person only does what only they can (a code from their email, a “prove you’re human” check, a consent click), in that window. You never see the key. Use it whenever a step, tool or pipeline needs a connection that isn’t there. Never give the person steps to follow, an address to open or a key to copy, never send them to Settings, and never ask for a key, token or password in the chat or with ask_person. With action "list", see what is connected (names only) and which services Kea knows. You get back the connection’s name once it’s saved (steps use that name), or that it was skipped.',
+      'Connect a service a task needs: an API key (ElevenLabs, OpenAI, Gemini, Runway, Notion, Airtable, Stripe, GitHub, Slack/Discord/Teams webhooks and others), an MCP server by its address, Google (Drive, Sheets, Forms, Docs, Apps Script: service "Google"), Microsoft 365, or any other service’s API (with `site`). Kea does the setup itself: it opens its own browser window, signs in with the person’s saved sign-in or makes them an account, makes the key and keeps it in its encrypted store; the person only does what only they can (a code from their email, a “prove you’re human” check, a consent click), in that window. You never see the key. Use it whenever a step, tool or pipeline needs a connection that isn’t there. Never give the person steps to follow, an address to open or a key to copy, never send them to Settings, and never ask for a key, token or password in the chat or with ask_person. With action "list", see what is connected (names only) and which services Kea knows. You get back the connection’s name once it’s saved (steps use that name), or that it was skipped.',
     input_schema: {
       type: 'object',
       properties: {
@@ -206,6 +208,17 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
           throw new Error('That address isn’t valid.');
         }
         spec = { mcpUrl: raw, label: host, ...(why ? { why } : {}) };
+      } else if (env.google && /^(google|gmail|gdrive|gsheets?|gforms?|gdocs?)|googledrive|googlesheets?|googleforms?|googledocs?|appsscript/.test(low) && !services.some((s) => s.id === low)) {
+        // (Google is Kea's own connection, not a key: its consent page opens in the person's browser at once, with
+        // no card to press first. Their yes there is the connecting. The Google tools are offered from then on.)
+        const st = await env.google.status().catch(() => null);
+        if (st?.signedIn) return `Already connected: Google${st.email ? ` (${st.email})` : ''}. Its tools are here: drive_search, drive_read, google_sheet_range_read, google_form_read, google_apps_script_read and the rest (find_tools “google”).`;
+        try {
+          const r = await env.google.connect();
+          return `Connected: Google${r?.email ? ` (${r.email})` : ''}. Its tools are offered now: drive_read, drive_search, google_sheet_range_read, google_sheet_range_write, google_form_read, google_form_update, google_apps_script_read, google_apps_script_update (find_tools “google”; run them with use_tool if they aren’t in your list). Carry on with what the person asked.`;
+        } catch (err: any) {
+          return `Google wasn’t connected: ${String(err?.message || 'the person closed Google’s page')}. Don’t ask again in this conversation; say what won’t work without it.`;
+        }
       } else if (/microsoft|outlook|office|m365|365/.test(low)) {
         const has = saved.find((c) => c.kind === 'oauth' && c.allowedHosts.includes('graph.microsoft.com'));
         if (has) return `Already connected: “${has.name}” (Microsoft 365 sign-in).`;

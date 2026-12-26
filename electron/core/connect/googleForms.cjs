@@ -5,8 +5,7 @@
 //   (docs/contracts/realbrowser.md). The API works on the sign-in Kea already holds.
 // - No new consent: the Forms API accepts drive.file for a form the person chose in Google's file picker
 //   (drivePicker.cjs), which is what Kea's Google connection asks for.
-// - Apps Script is not here: its API needs each person to switch it on and Google to review Kea. Kea opens the
-//   script in the person's own browser instead and says what to change (the google_apps_script_open tool).
+// - Apps Script is not here: it has its own service and its own permission (googleScript.cjs).
 // Pure over `fetchJson(url, init)` (Kea's Google connection, or a stand-in in tests): test/connect/googleForms.test.mjs.
 'use strict';
 

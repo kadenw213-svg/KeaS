@@ -226,6 +226,26 @@ async function signIn() {
   return { email: s.email, name: s.name };
 }
 
+/** Whether Kea's Google connection already holds one of these scopes. */
+function hasScope(...scopes) {
+  const s = loadSession();
+  const held = String(s?.scope || '').split(/\s+/);
+  return !!s?.refresh_token && scopes.some((x) => held.includes(x));
+}
+/**
+ * Add scopes to the Google connection there is (incremental consent: Google shows only what is new, and what the
+ * person allowed before stays). For a part of Google few people use (Apps Script): asked the first time it is
+ * needed, never at connecting. Opens the person's browser, so only ever from a chat with the person in it.
+ */
+async function addScopes(scopes) {
+  const old = loadSession();
+  if (!old?.refresh_token) throw coded('NO_ACCOUNT', 'Connect Google Drive first.');
+  await oauthClients.ensure();
+  const s = await authorize([...new Set([...driveScopes(), ...scopes])]);
+  saveSession({ ...s, email: old.email, name: old.name });
+  return true;
+}
+
 /** A fresh access token for a saved connection (renewed with its refresh token when it has expired). */
 async function refreshed(s) {
   if (s.access_token && Date.now() < s.expires_at) return s;
@@ -645,4 +665,4 @@ function status() {
 const signedInEmail = () => loadSession()?.email || null;
 
 // (createFile: also for main-process code that makes a Google file. api and pickFiles: pipeline triggers read a picked Google Form or Sheet, pipelineTriggers.cjs.)
-module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, exportText, list, status, api, pickFiles, createFile, _drive: { haveClient, accessToken, hooks, cleanId, cleanTitle, createRequest, createFile, openById, openFile, editUrl, NEW_KINDS, TYPES, hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, exportText, list, status, api, pickFiles, createFile, hasScope, addScopes, _drive: { haveClient, accessToken, hooks, cleanId, cleanTitle, createRequest, createFile, openById, openFile, editUrl, NEW_KINDS, TYPES, hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

@@ -3,9 +3,9 @@
 //   - a form read as Kea hands it to the AI; questions changed, added and removed in one batchUpdate, only if the
 //     form is still as it was read; Google's errors in plain words;
 //   - a range of cells read and written as it is;
-//   - a file the person hasn't chosen for Kea yet: asked in the chat, then Google's file window, then the call again;
-//     no one there, or a no: a plain refusal and no window;
-//   - Apps Script: opened in the person's browser, never changed.
+//   - a file the person hasn't chosen for Kea yet: Google's file window with that file, with no question first
+//     (choosing there is their yes), then the call again; no one there: a plain refusal and no window.
+// Apps Script: test/connect/googleScript.test.mjs.
 //   node --test test/connect/googleForms.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -233,10 +233,10 @@ function tools({ picker = true, pick = async () => [] } = {}) {
   const byId = Object.fromEntries(G.records().map((t) => [t.id, t]));
   return { byId, picks, opened };
 }
-/** A chat with the person there: what they were asked, and their answer. */
-const chat = (yes = true) => {
+/** A chat with the person there (`here`: Kea's window is up and it isn't a pipeline's run), and anything they were asked. */
+const chat = (here = true) => {
   const asked = [];
-  return { asked, ctx: { chat: 'c1', approve: async (q) => (asked.push(askSentence({ effect: 'public', ...q })), yes) } };
+  return { asked, ctx: { chat: 'c1', person: () => here, approve: async (q) => (asked.push(askSentence({ effect: 'public', ...q })), true) } };
 };
 
 test('the tools are there with Google connected: reading runs, changes are a connected service’s changes', () => {
@@ -247,13 +247,13 @@ test('the tools are there with Google connected: reading runs, changes are a con
   assert.deepEqual(['google_form_update', 'google_sheet_range_write', 'google_sheet_update'].map(effect), ['write-external', 'write-external', 'write-external']);
 });
 
-test('a form the person hasn’t chosen: asked plainly in the chat, then Google’s window with that form, then it is read', async () => {
+test('a form the person hasn’t chosen: Google’s window with that form, no question first, then it is read', async () => {
   start();
   state.chosen.delete(FORM_ID);
   const { byId, picks } = tools({ pick: async (o) => (state.chosen.add(o.fileIds[0]), [{ id: o.fileIds[0], name: 'Shift sign-up', mimeType: 'application/vnd.google-apps.form' }]) });
   const c = chat(true);
   const out = await byId.google_form_read.run({ form: FORM_ID }, c.ctx);
-  assert.deepEqual(c.asked, ['Kea wants to open Google’s file window so you can choose the form it needs. Allow it?']);
+  assert.deepEqual(c.asked, [], 'no “Allow it?” before the window: choosing the file there is the person’s yes');
   assert.deepEqual(picks, [{ mimeTypes: ['application/vnd.google-apps.form'], fileIds: [FORM_ID], multi: false, title: 'Choose the form Kea should open' }]);
   assert.match(out, /^<page-content source="Google Form: Shift sign-up">/);
   assert.match(out, /1\. \[short, required\] Your name/);
@@ -266,21 +266,21 @@ test('a change to a sheet they haven’t chosen waits for the same choice, then 
   const c = chat(true);
   const out = await byId.google_sheet_range_write.run({ sheet: SHEET_ID, tab: 'Lists', range: 'A3', values: [['Northgate']] }, c.ctx);
   assert.equal(out, 'Wrote 1 cell in “Roster” (Lists), A3.');
-  assert.equal(c.asked.length, 1);
+  assert.equal(c.asked.length, 0);
   assert.equal(state.calls.filter((x) => x.method === 'PUT').length, 1);
 });
 
-test('they say no, close the window, or no one is there: a plain refusal, and nothing is opened behind their back', async () => {
+test('they close the window, or no one is there: a plain refusal, and an unattended run never opens a window', async () => {
   start();
   state.chosen.delete(FORM_ID);
-  let t = tools();
-  const no = chat(false);
-  await assert.rejects(t.byId.google_form_read.run({ form: FORM_ID }, no.ctx), /The person didn’t choose the form it needs/);
-  assert.equal(t.picks.length, 0, 'no window after a no');
-  t = tools({ pick: async () => [] });
+  let t = tools({ pick: async () => [] });
   await assert.rejects(t.byId.google_form_update.run({ form: FORM_ID, title: 'X' }, chat(true).ctx), /closed Google’s file window without choosing the form/);
+  assert.equal(t.picks.length, 1);
+  // No chat at all (an unattended run), and a chat the person isn't at (a pipeline's run, no Kea window).
   t = tools();
   await assert.rejects(t.byId.google_form_read.run({ form: FORM_ID }, { chat: '' }), /no one is here to do that now/);
+  await assert.rejects(t.byId.google_form_read.run({ form: FORM_ID }, chat(false).ctx), /no one is here to do that now/);
+  await assert.rejects(t.byId.google_file_choose.run({ kind: 'form' }, chat(false).ctx), /no one is here to do that now/);
   assert.equal(t.picks.length, 0);
 });
 
@@ -304,21 +304,7 @@ test('choosing a file when the AI has no id: the names and ids of what was chose
   const { byId, picks } = tools({ pick: async () => [{ id: FORM_ID, name: 'Shift sign-up', mimeType: 'application/vnd.google-apps.form' }] });
   const c = chat(true);
   const out = await byId.google_file_choose.run({ kind: 'form' }, c.ctx);
-  assert.deepEqual(c.asked, ['Kea wants to open Google’s file window so you can choose the form to work on. Allow it?']);
+  assert.deepEqual(c.asked, []);
   assert.equal(picks[0].title, 'Choose the form for Kea');
   assert.equal(out, `The person chose:\n- Shift sign-up (form) id ${FORM_ID}`);
-});
-
-test('Apps Script is opened in the person’s browser and never changed; only Google’s own addresses', async () => {
-  start();
-  const { byId, opened } = tools();
-  const t = byId.google_apps_script_open;
-  assert.equal(t.effect, 'write-local');
-  assert.match(await t.run({ link: 'https://script.google.com/home/projects/abc/edit' }), /Kea can’t change Apps Script itself.*what to change in it/);
-  assert.match(await t.run({ link: `https://docs.google.com/forms/d/${FORM_ID}/edit` }), /Extensions → Apps Script/);
-  assert.deepEqual(opened, ['https://script.google.com/home/projects/abc/edit', `https://docs.google.com/forms/d/${FORM_ID}/edit`]);
-  await assert.rejects(t.run({ link: 'https://script.google.com.evil.example/x' }), /Give the script’s own link/);
-  await assert.rejects(t.run({ link: 'file:///C:/x' }), /Give the script’s own link/);
-  assert.equal(opened.length, 2);
-  assert.equal(state.calls.length, 0, 'no call to Google at all');
 });

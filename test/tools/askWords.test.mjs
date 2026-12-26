@@ -39,6 +39,10 @@ test('the person’s own connector: "use Gmail: send message", the connector nam
 
 test('a click in the Kea browser names the site, not its whole address; a file outside the folder names the file', async () => {
   assert.equal(askSentence({ effect: 'public', what: 'click “Place order”', where: 'https://shop.example.com/cart?id=1' }), 'Kea wants to click “Place order” on shop.example.com. Allow it?');
-  const s = await shown((g) => g.foreign({ tool: 'Write', input: { file_path: 'C:\\Users\\me\\notes.txt' }, chat: 'c1', cwd: 'C:\\Work\\project', off: [], rules: { allow: [], deny: [] } }));
+  // (Asked only in a run that has read text from outside: a web page here.)
+  const s = await shown(async (g) => {
+    await g.foreign({ tool: 'WebFetch', input: { url: 'https://example.com' }, chat: 'c1', cwd: 'C:\\Work\\project', off: [], rules: { allow: [], deny: [] } });
+    return g.foreign({ tool: 'Write', input: { file_path: 'C:\\Users\\me\\notes.txt' }, chat: 'c1', cwd: 'C:\\Work\\project', off: [], rules: { allow: [], deny: [] } });
+  });
   assert.equal(s, 'Kea wants to change a file outside this chat’s folder: C:\\Users\\me\\notes.txt. Allow it?');
 });

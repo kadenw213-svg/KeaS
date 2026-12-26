@@ -211,7 +211,7 @@ test('a tool the engine brings (its own, or the person’s connector) is classif
   assert.equal(classify('mcp__x__get_and_delete'), 'public', 'a read verb never hides a word that deletes');
 });
 
-test('the engine’s permission tool: files and commands in the chat’s folder run; outside it asks; connectors by effect, rules and the off list', async () => {
+test('the engine’s permission tool: files and commands run; a change outside the folder asks only after outside text; connectors by effect, rules and the off list', async () => {
   const asked = [];
   let answer = true;
   const gate = createGate({ ask: async (q) => (asked.push(q), answer) });
@@ -220,22 +220,34 @@ test('the engine’s permission tool: files and commands in the chat’s folder 
   assert.equal((await f('Bash', { command: 'git status' })).behavior, 'allow');
   assert.equal((await f('Edit', { file_path: path.join(cwd, 'a.txt') })).behavior, 'allow');
   assert.equal(asked.length, 0, 'nothing inside the folder asks');
+  // (Owner, 2026-12-26: no permission questions for ordinary work. A file somewhere else is read, and changed, without
+  // one: the run log keeps what it held.)
+  assert.equal((await f('Read', { file_path: path.join(dir, 'elsewhere.txt') })).behavior, 'allow');
   assert.equal((await f('Write', { file_path: path.join(dir, 'elsewhere.txt') })).behavior, 'allow');
-  assert.equal(asked.length, 1, 'a file outside the folder asks');
+  assert.equal(asked.length, 0, 'a file outside the folder doesn’t ask');
   assert.equal((await f('Bash', { command: 'dir' }, { cwd: '' })).behavior, 'deny', 'no folder, no commands');
+  // (Kept: once the step has read text from outside, a change outside the folder is the person's to allow.)
+  assert.equal((await f('WebFetch', { url: 'https://example.com' }, { chat: 'web' })).behavior, 'allow');
+  assert.equal((await f('Read', { file_path: path.join(dir, 'elsewhere.txt') }, { chat: 'web' })).behavior, 'allow');
+  assert.equal((await f('Edit', { file_path: path.join(cwd, 'a.txt') }, { chat: 'web' })).behavior, 'allow');
+  assert.equal(asked.length, 0);
+  assert.equal((await f('Write', { file_path: path.join(dir, 'elsewhere.txt') }, { chat: 'web' })).behavior, 'allow');
+  assert.equal(asked.length, 1, 'a change outside the folder after a web page asks');
+  assert.match(asked[0].what, /change a file outside this chat’s folder/);
+  asked.length = 0;
   // Connectors.
   assert.equal((await f('mcp__claude_ai_Gmail__search_threads', {})).behavior, 'allow');
   assert.equal((await f('mcp__claude_ai_Gmail__create_draft', {})).behavior, 'allow');
-  assert.equal(asked.length, 1);
+  assert.equal(asked.length, 0);
   answer = false;
   const sent = await f('mcp__claude_ai_Gmail__send_message', { to: 'a@b.c' });
   assert.equal(sent.behavior, 'deny');
-  assert.equal(asked.length, 2);
-  assert.equal(asked[1].effect, 'public');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].effect, 'public');
   assert.equal((await f('mcp__claude_ai_Gmail__search_threads', {}, { off: ['claude_ai_Gmail'] })).behavior, 'deny', 'switched off in Kea');
   assert.equal((await f('mcp__notion__search', {}, { rules: { allow: [], deny: ['mcp__notion'] } })).behavior, 'deny', 'their own deny rule');
   assert.equal((await f('mcp__notion__delete_page', {}, { rules: { allow: ['mcp__notion__delete_page'], deny: [] } })).behavior, 'allow', 'their own allow rule');
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 1);
 });
 
 test('the gate keeps a log: calls, questions, time and bytes per chat', async () => {

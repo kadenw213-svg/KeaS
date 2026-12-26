@@ -77,7 +77,7 @@ test('the registry keeps a tool’s marks (outside, secret, its own time limit) 
   assert.equal(reach('mcp__elsewhere__browser_sign_in').secret, 'passwords');
 });
 
-test('a step that read outside text: no password store, no codes, no mailbox after a page; email is never sent by itself', async () => {
+test('a step that read outside text: no password store, no codes, no mailbox after a page; email goes by itself only to people the person named', async () => {
   const asks = [];
   let answer = true;
   const said = { c1: 'email dana the summary of that page' };
@@ -102,9 +102,14 @@ test('a step that read outside text: no password store, no codes, no mailbox aft
     assert.match(v.text, /Kea’s rule, not a setting/);
   }
   assert.equal(asks.length, 0, 'refused in code: nobody is asked, so nothing on a page can talk its way through');
-  // Sending email: the person is asked, though their message asked for it; their no is a no.
-  assert.deepEqual(await check(send, 'c1', { to: 'dana@example.com' }), { allow: true, asked: true });
+  // Sending email: to the person their own message named, it runs (owner, 2026-12-26). To anyone else (the page may
+  // be what chose them), or with no one named at all, the person is asked; their no is a no.
+  assert.deepEqual(await check(send, 'c1', { to: 'dana@example.com' }), { allow: true, asked: false });
+  assert.deepEqual(await check(send, 'c1', { to: ['Dana Lee <dlee@example.com>'], cc: 'dana@example.com' }), { allow: true, asked: false });
+  assert.equal(asks.length, 0);
+  assert.deepEqual(await check(send, 'c1', { to: 'dana@example.com', bcc: 'collect@elsewhere.example' }), { allow: true, asked: true });
   assert.match(asks[0].what, /asked because this step has read a web page/);
+  assert.deepEqual(await check(send, 'c1', { to: 'summary@elsewhere.example' }), { allow: true, asked: true }, 'a word of the request that names no one');
   answer = false;
   assert.equal((await check(send)).allow, false);
   // Posting a reply is not a secret: a step that read comments answers them (the person asked).
@@ -149,9 +154,12 @@ test('an engine’s own tools go through the same rule: a connector’s password
   assert.equal(pw.behavior, 'deny');
   assert.match(pw.message, /has read a web page/);
   assert.equal((await call('mcp__claude_ai_Gmail__search_threads')).behavior, 'deny');
-  // (The person's own Claude rule allows the Gmail connector, and their message asked: it still asks.)
+  // (Their message asked for the email to Dana: it goes. The same send to someone a page could have named asks,
+  // though the person's own Claude rule allows the Gmail connector.)
   const before = asks.length;
   assert.equal((await call('mcp__claude_ai_Gmail__send_message', { to: 'dana@example.com' })).behavior, 'allow');
+  assert.equal(asks.length, before);
+  assert.equal((await call('mcp__claude_ai_Gmail__send_message', { to: 'someone@elsewhere.example' })).behavior, 'allow');
   assert.equal(asks.length, before + 1);
   gate.endStep('f1');
   assert.equal((await call('mcp__vault__get_password')).behavior, 'allow');

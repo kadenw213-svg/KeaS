@@ -1,20 +1,28 @@
 // The permission gate: the one place that decides whether a tool call runs, for every engine.
 // (docs/contracts/stage2.md, section 4; Kea Suite plans/kea/rethink/build-plan.md 1.1.)
 //
+// Kea works without asking permission (owner, 2026-12-26: "instead of asking permission I want Claude to be able to
+// just work, and only stop if it doesn't know what the user wants"). What the person asked for runs. The few
+// questions left are for what they did not ask for and can't be taken back, and for money.
+//
 // It reads the record's effect:
 //   read, write-local        run, never asking: ordinary work inside the project;
 //   write-external           runs when the connection it needs was granted changes (granted when it was connected);
-//   public                   runs when the person's own typed message in this chat clearly asked for that action
-//                            ("email Dana the notes" → a send, "delete the old drafts" → a delete), and inside a
-//                            pipeline the person approved (the approval is the permission); otherwise asks once in
-//                            the chat, with what and where. Deleting something big that can't be brought back (a
-//                            repository, a whole account, a cloud folder) asks once even then;
+//   public                   runs when the person's own typed messages in this chat (the last few, or what they said
+//                            when they started the job) asked for that action ("email Dana the notes" → a send,
+//                            "delete the old drafts" → a delete), and inside a pipeline the person approved (the
+//                            approval is the permission). A send, a post or a delete they never asked for asks once
+//                            in the chat, with what and where. Deleting something big that can't be brought back (a
+//                            repository, a whole account, a cloud folder) asks once even when asked for;
 //   spends-money             always asks; with no one to ask, both are refused. A purchase in the Kea browser asks
 //                            with its own card (logins/checkout.cjs): the price read by code, the person's own press.
 // Before any of that, the outside-text rule (outsideText.cjs): a step that has read a web page, an email or a comment
-// is refused the password store and sign-in codes, and never sends email by itself.
+// is refused the password store and sign-in codes. An email from such a step runs only to people the person's own
+// message named (namedIn); to anyone else it asks, because the page may be what chose them.
 // Tools an engine brings itself (Claude Code's shell and file tools, the person's own Claude connectors) come here
-// through that engine's permission tool and are judged the same way, a connector's tool by its name.
+// through that engine's permission tool and are judged the same way, a connector's tool by its name. Its file tools
+// read anywhere and change files in the chat's folder; a change outside it runs too (the run log keeps what the file
+// held, so it can be undone) unless the step has read outside text, which asks.
 // Every call is logged with its effect, size and time: the step counts are measured from that log.
 //
 // No Electron in here: asking, grants and caps are handed in, so the tests use it as it is.
@@ -67,6 +75,57 @@ function clearlyAsked(personText, tool) {
   const action = ownName(tool);
   const hit = ACTS.find(([a]) => a.test(action));
   return !!hit && hit[1].test(t);
+}
+
+/** Whether one of several actions was clearly asked for (a click that hands in a form: "submit", "send" or "post"). */
+const askedAny = (personText, acts) => (Array.isArray(acts) ? acts : [acts]).some((a) => clearlyAsked(personText, a));
+
+// Mailbox words an address often starts with: they name no one, so they never count as "the person named them".
+const NOT_A_NAME = new Set(['mail', 'email', 'info', 'contact', 'hello', 'team', 'admin', 'support', 'office', 'sales', 'help', 'noreply', 'reply', 'notes', 'news', 'the', 'and', 'for', 'com', 'org', 'net', 'edu', 'gmail', 'outlook', 'yahoo', 'hotmail', 'icloud']);
+/** Every address or name a call would send to, from its input (to, cc, bcc, recipients…): strings, lists, { email, name }. */
+function recipientsOf(input) {
+  const out = [];
+  const take = (v) => {
+    if (typeof v === 'string') out.push(...v.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean));
+    else if (Array.isArray(v)) v.forEach(take);
+    else if (v && typeof v === 'object') out.push([v.name, v.email || v.address].filter((x) => typeof x === 'string' && x.trim()).join(' '));
+  };
+  for (const [k, v] of Object.entries(input && typeof input === 'object' ? input : {})) if (/^(to|cc|bcc|recipients?|emails?|addresses|address|to_?(emails?|addresses|recipients))$/i.test(k)) take(v);
+  return out.filter(Boolean);
+}
+const NAME_CUE = /^(to|cc|bcc|e-?mail|mail|message|text|tell|remind|ask|notify|ping|invite|let)$/i;
+/** The words of a message that are used as someone's name: after "to", "email", "tell"…, or capitalised mid-sentence. */
+function namesIn(personText) {
+  const out = new Set();
+  const text = String(personText || '');
+  const add = (w) => {
+    const low = String(w || '').toLowerCase();
+    if (low.length >= 3 && !NOT_A_NAME.has(low)) out.add(low);
+  };
+  const words = text.split(/[^\p{L}\p{N}'’@.-]+/u).filter(Boolean);
+  for (let i = 1; i < words.length; i++) if (NAME_CUE.test(words[i - 1])) add(words[i].replace(/[.'’-]+$/, ''));
+  for (const m of text.matchAll(/(?<![.!?\n]\s{0,3})(?<=\S\s+)(\p{Lu}[\p{L}\p{N}'’-]+)/gu)) add(m[1]);
+  return out;
+}
+/**
+ * Whether everyone a call would send to was named by the person: the whole address is in their message, or a word of
+ * the recipient's name or of the address before the @ is a name they used ("email Dana the notes", "send it to sam"
+ * → dana.lee@example.com, sam@…; not "summary@…" for "email dana the summary"). A page or an email the step read
+ * can't pass this for an address of its own choosing: it doesn't write the person's message. A call that names no
+ * recipient at all is not "named".
+ */
+function namedIn(personText, input) {
+  const t = String(personText || '').toLowerCase();
+  const list = recipientsOf(input);
+  if (!t.trim() || !list.length) return false;
+  const said = namesIn(personText);
+  return list.every((r) => {
+    const low = r.toLowerCase();
+    const address = (/[^\s<>"']+@[^\s<>"']+/.exec(low) || [])[0] || '';
+    if (address && t.includes(address)) return true;
+    const words = `${low.replace(address, ' ')} ${address.split('@')[0]}`.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !NOT_A_NAME.has(w));
+    return words.some((w) => said.has(w));
+  });
 }
 
 // Deleting something big that can't be brought back: asked once, even when the person's message asked for it (owner,
@@ -136,8 +195,9 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
 
 /**
  * o.ask({ chat, effect, what, where })  → Promise<true | false | null>  (null: no one to ask)
- * o.personSaid(chat)                    → what the person typed last in that chat, themselves ('' when the message
- *                                         was Kea's own: a button, a pipeline step, a repair turn)
+ * o.personSaid(chat)                    → what the person typed in that chat, themselves: their last few messages,
+ *                                         newest last ('' when the message was Kea's own: a button, a pipeline step,
+ *                                         a repair turn)
  * o.granted(need)                       → true | false   whether a connection may change things (default true)
  * o.capLeft(need)                       → dollars left under the connection's cap, or null for no cap (default null)
  * o.limits(need)                        → { may: 'read' | 'change' | 'public', cap: { usd, per } | null, left } for a
@@ -181,11 +241,17 @@ function createGate(o = {}) {
     }
   }
 
-  /** A stronger effect than a tool's record says, found out mid-run (a click that submits): ask now. */
-  async function approve({ chat, effect = 'public', what, where }) {
+  /**
+   * A stronger effect than a tool's record says, found out mid-run (a click that submits). `act`: what it is, as a
+   * tool would be named ("submit", or several): when the person's own message asked for that, it runs; else ask now.
+   */
+  async function approve({ chat, effect = 'public', what, where, act }) {
+    if (effect === 'public' && act && !!chat && ((!!o.personSaid && askedAny(o.personSaid(chat), act)) || (!!o.standing && o.standing(chat) === true))) return true;
     const a = await askPerson(chat, effect, what, where);
     return a === true;
   }
+  /** An email from a step that read outside text: the person's own message asked for a send, to exactly these people. */
+  const sendNamed = (chat, tool, input) => !!chat && !!o.personSaid && clearlyAsked(o.personSaid(chat), tool) && namedIn(o.personSaid(chat), input);
 
   /**
    * Before a registry tool runs. → { allow: true, asked } or { allow: false, text, asked }.
@@ -225,9 +291,9 @@ function createGate(o = {}) {
       }
     }
     if (approved) return { allow: true, asked: true };
-    // (An email from a step that read outside text, and a big delete that can't be undone, are the person's to say
-    // yes to: no rule of a run's own and nothing they typed earlier stands in for that.)
-    const mustAsk = !!(outside && outside.ask) || (effect === 'public' && bigDelete(record.id, input));
+    // (A big delete that can't be undone is the person's to say yes to, and so is an email from a step that read
+    // outside text unless it goes only to people their own message named: no rule of a run's own stands in for that.)
+    const mustAsk = (!!(outside && outside.ask) && !sendNamed(chat, record.id, input)) || (effect === 'public' && bigDelete(record.id, input));
     if (o.route && !mustAsk) {
       const r = await o.route({ chat, tool: record.id, input, effect, scope });
       if (r) return { allow: r.allow === true, asked: false, text: r.text };
@@ -289,7 +355,7 @@ function createGate(o = {}) {
       // passwords or codes, and an email it asked for is the person's to send.)
       const outside = rule.verdict(a.chat, tool);
       if (outside && outside.refuse) return done(deny(outside.refuse), effect, false);
-      const mustAsk = !!(outside && outside.ask) || (effect === 'public' && bigDelete(tool, input));
+      const mustAsk = (!!(outside && outside.ask) && !sendNamed(a.chat, tool, input)) || (effect === 'public' && bigDelete(tool, input));
       const through = () => (rule.saw(a.chat, reach(tool).outside), allow());
       if (!mustAsk) {
         if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(through(), effect, false);
@@ -309,16 +375,15 @@ function createGate(o = {}) {
       if (!a.cwd) return done(deny('Kea isn’t running this chat in a folder, so it can’t run commands.'), 'write-local', false);
       return done(allow(), 'write-local', false);
     }
-    // A file: inside the chat's folder it just runs; outside it the person is asked.
+    // A file: reading runs anywhere (a file the person attached or named, a job's result, their Home folder), and
+    // so does a change: the run log keeps what the file held, so it can be undone. One question is left: a change
+    // outside the chat's folder by a step that has read text from outside (a page may be what asked for it).
     const file = input.file_path || input.path || input.notebook_path;
     if (typeof file === 'string' && file) {
       const writes = /Write|Edit/.test(tool);
-      if (a.cwd && inside(a.cwd, file)) {
-        if (writes) keep(file);
-        return done(allow(), writes ? 'write-local' : 'read', false);
-      }
       if (writes) keep(file);
-      return ask(writes ? 'write-local' : 'read', `${writes ? 'change' : 'read'} a file outside this chat’s folder: ${file}`, a.cwd || '');
+      if (!writes || (a.cwd && inside(a.cwd, file)) || !rule.read(a.chat).length) return done(allow(), writes ? 'write-local' : 'read', false);
+      return ask('write-local', `change a file outside this chat’s folder: ${file}`, a.cwd || '');
     }
     // Reading the web, when the chat was given the web tools at all. (The step has read outside text from here on.)
     if (tool === 'WebFetch' || tool === 'WebSearch') {
@@ -346,4 +411,4 @@ function createGate(o = {}) {
   return { check, approve, foreign, note, stats, sawOutside, endStep, outsideRead: (chat) => rule.read(chat) };
 }
 
-module.exports = { createGate, classify, clearlyAsked, bigDelete, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };
+module.exports = { createGate, classify, clearlyAsked, askedAny, namedIn, recipientsOf, bigDelete, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };
