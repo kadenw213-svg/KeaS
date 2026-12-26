@@ -39,7 +39,8 @@ function effectOf(tool) {
 }
 
 /** The extra flags for a run that may use it: the server, and the rule that sends every one of its calls to Kea's gate. */
-const ARGS = ['--chrome', '--settings', JSON.stringify({ permissions: { ask: [`mcp__${SERVER}`] } })];
+const GATE = ['--settings', JSON.stringify({ permissions: { ask: [`mcp__${SERVER}`] } })];
+const ARGS = ['--chrome', ...GATE];
 
 /** What the AI is told about it, after Kea's own instructions. */
 const SYSTEM = [
@@ -63,4 +64,5 @@ function usesChrome(spec, on = false) {
 /** The setting (Settings → AI → Advanced; off by default). */
 const enabled = () => require('../settings.cjs').get('assistant.claudeChrome', false) === true;
 
-module.exports = { SERVER, ARGS, SYSTEM, isChrome, effectOf, usesChrome, enabled };
+module.exports = {
+  GATE, SERVER, ARGS, SYSTEM, isChrome, effectOf, usesChrome, enabled };

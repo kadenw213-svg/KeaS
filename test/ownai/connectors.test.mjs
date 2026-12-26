@@ -145,7 +145,9 @@ test('launch flags: connectors on loads the person’s own servers (no --strict-
   assert.ok(!chat.includes('--strict-mcp-config'));
   assert.equal(chat[chat.indexOf('--permission-mode') + 1], 'default', 'the gate decides, through Kea’s permission tool');
   assert.equal(chat[chat.indexOf('--permission-prompt-tool') + 1], 'mcp__kea__kea_permission');
-  assert.ok(!chat.includes('--settings'), 'no permissions file: one gate');
+  // (The only settings are the rule that sends Claude in Chrome's tools to that same gate, on every run.)
+  assert.equal(chat[chat.indexOf('--settings') + 1], JSON.stringify({ permissions: { ask: ['mcp__claude-in-chrome'] } }), 'one gate');
+  assert.ok(!chat.includes('--chrome'), 'Chrome only when the person turned it on');
   assert.equal(chat[chat.indexOf('--tools') + 1], 'ToolSearch', 'no built-in tools (no shell, no files), only its tool search');
   assert.equal(chat[chat.indexOf('--allowedTools') + 1], 'mcp__kea', 'Kea’s own tools stay');
   assert.equal(chat[chat.indexOf('--setting-sources') + 1], 'project', 'no user hooks or settings');

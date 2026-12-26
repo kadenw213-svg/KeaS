@@ -55,7 +55,9 @@ test('launch flags: --chrome, a rule that makes every one of its tools ask, and 
   assert.match(system, /never buy or pay for anything/);
   // Off: the command line is what it was.
   const off = plan.planArgs({ system: 'Kea’s guidelines', chat: 'tab-1' }, '{}', false);
-  assert.ok(!off.includes('--chrome') && !off.includes('--settings'));
+  assert.ok(!off.includes('--chrome'));
+  // (Off, the run still sends Chrome's tools to Kea's gate, in case the person's Claude Code turns them on by itself.)
+  assert.equal(off[off.indexOf('--settings') + 1], JSON.stringify({ permissions: { ask: ['mcp__claude-in-chrome'] } }));
   assert.equal(flag(off, '--permission-mode'), 'dontAsk');
   assert.equal(flag(off, '--system-prompt'), 'Kea’s guidelines');
 });

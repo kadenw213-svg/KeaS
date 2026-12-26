@@ -118,7 +118,8 @@ function planArgs(spec, mcp, connectors = false, chrome = false) {
     ...(asks ? ['--permission-mode', ws ? 'acceptEdits' : 'default', '--permission-prompt-tool', `mcp__kea__${control.PERMISSION_TOOL}`] : ['--permission-mode', 'dontAsk']),
     // (None of the person's own Claude Code settings or hooks: the run's folder has none of its own either.)
     '--setting-sources', 'project',
-    ...(chrome ? claudeChrome.ARGS : []),
+    // (The gate rule goes on every run, so Chrome's tools are asked of Kea even if the person's Claude Code turns them on by itself.)
+    ...(chrome ? claudeChrome.ARGS : claudeChrome.GATE),
     ...systemArgs(chrome ? `${String(spec.system || '')}\n\n${claudeChrome.SYSTEM}` : spec.system)
   ];
   if (spec.model) args.push('--model', String(spec.model));
