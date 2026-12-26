@@ -105,7 +105,12 @@ export function UpdateStatusCard() {
       <p>
         <strong>{headline}</strong> · Kea {version}
       </p>
-      {st && <p className={st.kind === 'available' ? 'muted' : 'hub-warn'}>{st.detail}</p>}
+      {st && (
+        <p className={st.kind === 'available' ? 'muted' : 'hub-warn'}>
+          {st.detail}
+          <InstallerLink url={st.link} />
+        </p>
+      )}
       <p className="muted">
         Last checked {when(health?.lastCheckAt)}
         {health?.lastOkAt && health.lastOkAt !== health.lastCheckAt ? ` · last worked ${when(health.lastOkAt)}` : ''}
@@ -118,6 +123,19 @@ export function UpdateStatusCard() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** After "Kea couldn't install the update. Download it from": the installer's address, opened in the browser. */
+function InstallerLink({ url }: { url?: string }) {
+  if (!url) return null;
+  return (
+    <>
+      {' '}
+      <button className="link-btn" onClick={() => window.open(url)}>
+        {url.replace(/^https:\/\//, '')}
+      </button>
+    </>
   );
 }
 
@@ -295,7 +313,12 @@ export function UpdateDialog() {
         </button>
         <div className="update-icon">{icon}</div>
         <h2>{title}</h2>
-        {st && !['downloading', 'ready'].includes(state.status) && <div className={`update-notice ${st.kind}`}>{st.detail}</div>}
+        {st && (st.link || !['downloading', 'ready'].includes(state.status)) && (
+          <div className={`update-notice ${st.kind}`}>
+            {st.detail}
+            <InstallerLink url={st.link} />
+          </div>
+        )}
         <div className="update-body">{body}</div>
         <div className="dialog-actions">
           {actions}

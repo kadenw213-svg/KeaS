@@ -12,11 +12,13 @@ const PENDING = new Set(['available', 'downloading', 'ready']);
  * finds the same version again.
  */
 export function nextUpdateState(prev: UpdateState, incoming: UpdateState, asked: boolean): { state: UpdateState; asked: boolean } {
+  // (Kea doesn't hold the update any more, so it never says "ready" for it.)
+  if (incoming.gone && prev.status === 'ready') prev = { status: 'idle' };
   if (prev.status === 'ready' && (incoming.status === 'available' || incoming.status === 'downloading' || incoming.status === 'checking') && (!incoming.version || incoming.version === prev.version))
     return { state: prev, asked: false };
   if (PENDING.has(incoming.status)) return { state: incoming, asked: false };
   // (A download that failed on its own doesn't leave "Updating 40%" up: Kea tries again with its next check.)
-  if (!asked) return { state: incoming.status === 'error' && prev.status === 'downloading' ? { status: 'idle' } : prev, asked: false };
+  if (!asked) return { state: (incoming.status === 'error' && prev.status === 'downloading') || incoming.gone ? { status: 'idle' } : prev, asked: false };
   // (Still waiting while it checks; any other answer is the answer.)
   return { state: incoming, asked: incoming.status === 'checking' };
 }
@@ -25,7 +27,21 @@ export interface UpdateIndicator {
   kind: 'ready' | 'downloading' | 'available' | 'required' | 'stale';
   label: string;
   title: string;
+  /** Where to get the installer by hand, shown after the detail (only when Kea couldn't install an update). */
+  link?: string;
 }
+
+/** The installer of a released version, or the newest release's page when the version isn't known. */
+export function installerUrl(version?: string | null): string {
+  const v = /^\d+\.\d+\.\d+$/.test(version || '') ? version : null;
+  return v ? `https://github.com/kadenw213-svg/kea/releases/download/v${v}/Kea-Setup-${v}.exe` : 'https://github.com/kadenw213-svg/kea/releases/latest';
+}
+const newerThan = (a: string, b: string) => {
+  const p = (v: string) => v.split('.').map(Number);
+  const [x, y] = [p(a), p(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
 
 /** When Kea says it isn't keeping up: checks failing this many times in a row and for this long, or an update waiting this long. */
 export const STALE = { failures: 3, failingMs: 2 * 864e5, waitingMs: 3 * 864e5 };
@@ -57,6 +73,12 @@ export function staleness(h: UpdateHealth | null | undefined, now = Date.now()):
     const min = h.tooOld.minVersion ? ` (it needs ${h.tooOld.minVersion} or newer; this is ${h.version})` : '';
     return { kind: 'required', label: 'Update Kea', title: h.tooOld.error, detail: `${h.tooOld.error}${min}` };
   }
+  if (h.installFailed) {
+    // (The newest version Kea knows of: the one that didn't install, or one found since.)
+    let v = h.installFailed.version;
+    for (const o of [h.available?.version, h.latest?.version]) if (o && newerThan(o, v)) v = o;
+    return { kind: 'stale', label: 'Update didn’t install', title: `Kea couldn’t install the update (${h.installFailed.version}). This is still ${h.version}. Click for the installer.`, detail: 'Kea couldn’t install the update. Download it from', link: installerUrl(v) };
+  }
   const waiting = h.downloaded || h.available;
   if (waiting && now - waiting.at > STALE.waitingMs) {
     const how = h.downloaded ? 'is downloaded and waiting for Kea to restart' : 'is out and hasn’t been downloaded';
@@ -75,13 +97,13 @@ export function staleness(h: UpdateHealth | null | undefined, now = Date.now()):
 }
 
 /**
- * The title bar's indicator: Kea must update to keep using a server, an update downloaded and waiting, on its way, or
+ * The title bar's indicator: Kea must update to keep using a server, an update it couldn't install, one downloaded and waiting, on its way, or
  * found (and not downloading by itself); otherwise what `staleness` says about the health (checks failing, an update
  * waiting too long, a newer Kea a server knows of).
  */
 export function updateIndicator(s: UpdateState, health?: UpdateHealth | null, now = Date.now()): UpdateIndicator | null {
   const st = staleness(health, now);
-  if (st?.kind === 'required') return st;
+  if (st?.kind === 'required' || st?.link) return st;
   const own = ownIndicator(s);
   if (own) return own.kind === 'ready' && st?.kind === 'stale' && health?.downloaded ? { ...own, title: st.title } : own;
   return st;

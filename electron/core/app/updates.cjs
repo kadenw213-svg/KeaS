@@ -6,76 +6,64 @@ const { handleApp } = require('../ipc/ipcGuard.cjs');
 const settings = require('../settings.cjs');
 const { log } = require('./log.cjs');
 const win = require('./window.cjs');
+const { friendlyUpdateError } = require('./updateFlow.cjs');
 
-let updater = null;
-// The version downloaded and waiting to install, if any.
-let downloaded = null;
-// The updater's last word, for a window opened later (Kea started in the background, or the page reloaded).
-let lastUpdate = { status: 'idle' };
+// What Kea does with the updater: core/app/updateFlow.cjs (made on first use; an installed Kea only).
+let flow = null;
 /**
  * Look for a new version soon after Kea starts (also when it started in the background at sign-in, before any window),
- * then every few hours, in every mode, and download it unless the person turned that off. A downloaded update installs
- * by itself once Kea's window is closed (Kea in the notification area) and no scan is running, so every computer stays
- * on the same version without anyone being restarted mid-work; otherwise the title bar says "Restart to update".
+ * then every few hours, in every mode, and download it unless the person turned that off. Kea keeps looking after a
+ * download, so the update that waits is the newest one. A downloaded update installs by itself once Kea's window is
+ * closed (Kea in the notification area) and no scan is running, so every computer stays on the same version without
+ * anyone being restarted mid-work; otherwise the title bar says "Restart to update".
  */
 function updateLoop() {
   if (!canSelfUpdate()) return;
   // (A hidden copy running one account job never updates or installs anything itself.)
   if (process.env.KEA_WORKER_JOB) return;
-  const check = () => {
-    if (settings.get('updates.autoCheck', true) === false) return;
-    // (Already downloaded: nothing more to fetch until Kea restarts into it.)
-    if (downloaded) return;
-    const u = getUpdater();
-    u.autoDownload = settings.get('updates.autoDownload', true) !== false;
-    u.allowPrerelease = settings.get('updates.prerelease', false) === true;
-    u.checkForUpdates().catch((err) => log('update check', err));
-  };
-  setTimeout(check, 20e3);
-  setInterval(check, 4 * 3600e3);
-  setInterval(() => {
-    if (!downloaded || settings.get('updates.autoInstall', true) === false) return;
-    const mainWindow = win.get();
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) return;
-    let busy = false;
-    try {
-      busy = require('../packs/loader.cjs').askAll('busy').some(Boolean);
-    } catch {}
-    if (busy) return;
-    log(`installing update ${downloaded} (Kea was in the background)`);
-    win.letClose();
-    getUpdater().quitAndInstall(true, true);
-  }, 5 * 60e3);
+  // (An install that was started before this start and left Kea on the old version: said in the title bar and in
+  // Settings > About, with the installer's link, until Kea runs that version.)
+  const failed = require('../account/updateHealth.cjs').health().started();
+  if (failed) log(`update ${failed.version} was not installed: the installer was started, and this is still Kea ${app.getVersion()}`);
+  const tick = () => getFlow().tick().catch((err) => log('update', err));
+  setTimeout(tick, 20e3);
+  setInterval(tick, 5 * 60e3);
 }
-function getUpdater() {
-  if (updater) return updater;
+function getFlow() {
+  if (flow) return flow;
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
-  const send = (state) => {
-    lastUpdate = state;
-    const mainWindow = win.get();
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update:state', state);
-  };
   // (Every check and its answer also go to update-health.json, so a feed that keeps failing or an update that keeps
   // waiting is said in the title bar and Settings > About instead of Kea going quietly stale: updateHealth.cjs.)
-  const H = require('../account/updateHealth.cjs').health();
-  autoUpdater.on('checking-for-update', () => (H.checking(), send({ status: 'checking' })));
-  autoUpdater.on('update-available', (info) => (H.found(info.version), send({ status: 'available', version: info.version, notes: info.releaseNotes || '' })));
-  autoUpdater.on('update-not-available', () => (H.ok(), send({ status: 'latest' })));
-  autoUpdater.on('download-progress', (p) => send({ status: 'downloading', percent: Math.round(p.percent) }));
-  autoUpdater.on('update-downloaded', (info) => {
-    downloaded = info.version;
-    H.downloaded(info.version);
-    send({ status: 'ready', version: info.version });
+  flow = require('./updateFlow.cjs').createUpdateFlow({
+    updater: autoUpdater,
+    health: require('../account/updateHealth.cjs').health(),
+    log,
+    send: (state) => {
+      const mainWindow = win.get();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update:state', state);
+    },
+    settings: {
+      autoCheck: () => settings.get('updates.autoCheck', true) !== false,
+      autoDownload: () => settings.get('updates.autoDownload', true) !== false,
+      prerelease: () => settings.get('updates.prerelease', false) === true,
+      autoInstall: () => settings.get('updates.autoInstall', true) !== false,
+    },
+    canInstallQuietly: () => {
+      const mainWindow = win.get();
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) return false;
+      try {
+        return !require('../packs/loader.cjs').askAll('busy').some(Boolean);
+      } catch {
+        return true;
+      }
+    },
+    letClose: () => win.letClose(),
   });
-  autoUpdater.on('error', (err) => {
-    log('updater error', err);
-    H.failed(friendlyUpdateError(err));
-    send({ status: 'error', message: friendlyUpdateError(err) });
-  });
-  updater = autoUpdater;
-  return updater;
+  // (Before the updater's own quit handler, which it adds when a download arrives.)
+  app.on('quit', (_e, exitCode) => flow.quitting(exitCode));
+  return flow;
 }
 
 /**
@@ -91,14 +79,6 @@ function canSelfUpdate() {
   }
 }
 
-function friendlyUpdateError(err) {
-  const msg = String((err && err.message) || err);
-  if (/ENOTFOUND|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EAI_AGAIN|net::ERR/i.test(msg)) return "You're offline, or GitHub can't be reached. Kea tries again later.";
-  if (/ENOENT|app-update\.yml/i.test(msg)) return "This copy of Kea can't update itself.";
-  if (/404|latest\.yml/i.test(msg)) return 'No published releases were found yet.';
-  return msg.split('\n')[0].slice(0, 200);
-}
-
 handleApp(ipcMain, 'app:version', () => app.getVersion());
 // Whether Kea is staying up to date (updateHealth.cjs): the last checks, failures, a waiting update, and what the
 // servers say (the newest Kea, or that this one is too old). Sent again whenever it changes.
@@ -107,16 +87,13 @@ require('../account/updateHealth.cjs').health.onChange((h) => {
   const mainWindow = win.get();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update:health', { ...h, canSelfUpdate: canSelfUpdate(), packaged: app.isPackaged });
 });
-// (A downloaded update is always reported as ready, whatever was said after it.)
-handleApp(ipcMain, 'update:status', () => (downloaded ? { status: 'ready', version: downloaded } : lastUpdate));
+// (An update Kea holds is always reported as ready, whatever was said after it.)
+handleApp(ipcMain, 'update:status', () => (flow ? flow.status() : { status: 'idle' }));
 handleApp(ipcMain, 'update:check', async () => {
   if (!app.isPackaged) return { status: 'dev' };
   if (!canSelfUpdate()) return { status: 'manual' };
   try {
-    const u = getUpdater();
-    u.autoDownload = settings.get('updates.autoDownload', true) !== false;
-    u.allowPrerelease = settings.get('updates.prerelease', false) === true;
-    await u.checkForUpdates();
+    await getFlow().check();
     return { status: 'started' };
   } catch (err) {
     return { status: 'error', message: friendlyUpdateError(err) };
@@ -124,7 +101,7 @@ handleApp(ipcMain, 'update:check', async () => {
 });
 handleApp(ipcMain, 'update:download', async () => {
   try {
-    await getUpdater().downloadUpdate();
+    await getFlow().download();
     return true;
   } catch (err) {
     return false;
@@ -132,10 +109,10 @@ handleApp(ipcMain, 'update:download', async () => {
 });
 ipcMain.on('update:install', () => {
   // The renderer has already asked about unsaved work.
-  win.letClose();
-  log('installing update');
-  // Silent install, then relaunch: no installer wizard to get stuck behind.
-  setImmediate(() => getUpdater().quitAndInstall(true, true));
+  if (!canSelfUpdate()) return;
+  getFlow()
+    .install()
+    .catch((err) => log('update install', err));
 });
 
 module.exports = { register: updateLoop };
