@@ -189,6 +189,13 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   official way to work with that site when Kea has one, and reads and works in it with the same `browser_*`
   tools. In the person's own window a click that hands in, sends or deletes asks them first; a background job or
   a pipeline's step never reaches it.
+- **Signed-in sites and Google, with no disguise** (contract and design in `docs/contracts/realbrowser.md`): Kea's
+  browsers keep Electron's own user agent and never hide automation (`test/security/noDisguise.test.mjs`). Google
+  Forms and Sheets are worked through Google's APIs on the `drive.file` consent (`electron/core/connect/googleForms.cjs`,
+  `tools/builtin/google.cjs`); a file the person hasn't chosen is asked for in the chat, then in Google's picker.
+  On the person's Claude plan, an Advanced switch lets a chat use their own Chrome through the Claude in Chrome
+  extension, every call judged by the gate (`electron/core/connect/claudeChrome.cjs`). A Chrome or Edge window that
+  Kea owns is designed there and not built.
 - **"Take me to …"** (`electron/core/goto/`, `src/core/goto/go.ts`, contract in `docs/contracts/stage18.md`): what the
   person said is matched against a list of everything Kea can open (places, files, chats, dated items, notes, saved
   links and sites, workspaces, Settings pages) with no AI, in a few milliseconds. Only when more than one thing fits

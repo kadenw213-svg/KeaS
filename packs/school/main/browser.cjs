@@ -231,14 +231,10 @@ function studentWindow() {
   return w;
 }
 
-// ---------- The class-site browser: a current Chrome, ads blocked, dark mode ----------
-// Sites check the browser by its name: Kea's window is current Chromium, so it says it's Chrome (without "Electron"
-// or "Kea", which school sites read as an old or unsupported browser).
-const chromeAgent = () => {
-  const os = (/\(([^)]+)\)/.exec(require('electron').app.userAgentFallback) || [])[1] || 'Windows NT 10.0; Win64; x64';
-  // (Chrome itself reports only its major version.)
-  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
-};
+// ---------- The class-site browser: current Chromium, ads blocked, dark mode ----------
+// The user agent is left as it is: current Chromium that names Kea and Electron. Kea never passes as another
+// browser (docs/contracts/realbrowser.md). Brightspace's and Canvas's sign-in pages, Brightspace's own browser
+// check, Microsoft's sign-in and the publishers' sign-in pages all take it (checked 2026-12-26).
 const prepared = new WeakSet();
 function prepareSession(ses) {
   if (prepared.has(ses)) return;
@@ -246,7 +242,6 @@ function prepareSession(ses) {
   // (Each class site has its own session: its questions and answers are that site's, whatever runs when they come.)
   const site = profiles.active();
   const here = (fn) => profiles.within(site, fn);
-  ses.setUserAgent(chromeAgent());
   require('../../../electron/core/packs/api.cjs').adblock.enable(ses);
   // What pages may ask for: nothing by default (sitePolicy.cjs). School platforms get what course work needs (full
   // screen for a quiz, a video's keys); the camera, microphone and screen only on the class site, the school's sign-in

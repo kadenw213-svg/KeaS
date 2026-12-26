@@ -5,7 +5,7 @@
 // address registered with Kea's Picker API key. The page gets what it needs (a Drive access token, the key, Kea's
 // Google Cloud project number and what to show) only from this window's preload (pickerPreload.cjs), only while it's
 // on that address, and hands back the files chosen. Nothing about the person goes in the address.
-const { BrowserWindow, session } = require('electron');
+const { BrowserWindow } = require('electron');
 const path = require('path');
 
 const PAGE = 'https://kadenw213-svg.github.io/Kea/picker/';
@@ -42,9 +42,9 @@ function pick({ token, apiKey, clientId, parent, ...opts }) {
   }
   const options = cleanOptions(opts);
   return new Promise((resolve, reject) => {
-    const ses = session.fromPartition(PARTITION);
-    // (Google won't let people sign in inside an app that names itself an embedded browser; the picker may ask them to.)
-    ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|Kea|kea)\/\S+/g, ''));
+    // (The user agent is left as it is, naming Kea and Electron: Kea never passes as another browser. The picker
+    // works on the Drive access Kea hands it. If Google asks for a sign-in in this window as well, it may refuse an
+    // app's own browser: docs/contracts/realbrowser.md, "What is still unproven".)
     const win = new BrowserWindow({
       width: 1050,
       height: 720,

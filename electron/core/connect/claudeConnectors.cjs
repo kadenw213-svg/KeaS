@@ -78,16 +78,19 @@ function userRules({ home = os.homedir() } = {}) {
 }
 
 /** What Claude reported about MCP servers at the start of a run (system/init), names and status only. */
+// (Not Claude Code's own Chrome server: it is there only in a run the person let use their Chrome, claudeChrome.cjs,
+// so no later run waits for it to join.)
+const CHROME = require('./claudeChrome.cjs').SERVER;
 function fromInit(ev) {
   if (ev?.type !== 'system' || ev.subtype !== 'init' || !Array.isArray(ev.mcp_servers)) return null;
-  return { servers: ev.mcp_servers.filter((s) => s && typeof s.name === 'string' && s.name !== 'kea').slice(0, 100).map((s) => ({ name: s.name.slice(0, 100), status: String(s.status || '').slice(0, 40) })), at: Date.now() };
+  return { servers: ev.mcp_servers.filter((s) => s && typeof s.name === 'string' && s.name !== 'kea' && s.name !== CHROME).slice(0, 100).map((s) => ({ name: s.name.slice(0, 100), status: String(s.status || '').slice(0, 40) })), at: Date.now() };
 }
 
 /** A connector tool's name as a person reads it: "mcp__claude_ai_Gmail__search_threads" → "Gmail: search threads". */
 function label(name) {
   const m = /^mcp__(.+?)__(.+)$/.exec(String(name || ''));
   if (!m || m[1] === 'kea') return String(name || '').replace(/^mcp__kea__/, '');
-  return `${m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${m[2].replace(/[_-]+/g, ' ')}`;
+  return `${m[1] === CHROME ? 'Your Chrome' : m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${m[2].replace(/_mcp$/, '').replace(/[_-]+/g, ' ')}`;
 }
 
 // ---------- In Kea (the main process) ----------

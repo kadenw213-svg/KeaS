@@ -456,10 +456,8 @@ function session() {
     if (/^https?:$/.test(u.protocol) && ![...backOk].some((b) => d.url.startsWith(b))) net.checkUrl(d.url, { allowLocal: allowLocal() });
     return true;
   });
-  // (A Chrome-like user agent: some sign-in pages refuse anything that says Electron.)
-  try {
-    ses.setUserAgent(ses.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*Kea\/\S+/, ''));
-  } catch {}
+  // (The user agent is left as it is: it names Kea and Electron. Kea never passes as another browser, so a site
+  // that refuses an app's own browser, as Google's sign-in does, refuses this one: docs/contracts/realbrowser.md.)
   // (Kea's own script in every page of this browser: a sign-in the person types, and Kea's line: browserPreload.cjs.)
   try {
     ses.registerPreloadScript({ type: 'frame', id: 'kea-browser', filePath: require('path').join(__dirname, 'browserPreload.cjs') });

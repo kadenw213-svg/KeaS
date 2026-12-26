@@ -56,6 +56,11 @@ test('a page as the AI reads it: what stops it first, the text as a page’s wor
   const setup = T.pageText(page({ code: true, setup: true }));
   assert.match(setup, /sets an authenticator app up \(its setup key is hidden from you\)\. Call browser_verify with what "setup"/);
   assert.equal(/asks for a two-step code/.test(setup), false);
+  // Google's sign-in refuses an app's own browser: the AI is sent to Kea's Google tools, never to sign in there.
+  const google = T.pageText(page({ url: 'https://accounts.google.com/v3/signin/identifier?x=1', signIn: true, saved: true }));
+  assert.match(google, /Google doesn’t allow signing in from an app’s own browser.*don’t sign in here.*Kea’s Google tools/);
+  assert.equal(/call browser_sign_in/.test(google), false);
+  assert.equal(/Google’s sign-in page/.test(T.pageText(page({ url: 'https://accounts.google.com.evil.example/', signIn: true }))), false);
   // Every tool says its answers are a web page's words (the outside-text rule), and none is offered outside Kea.
   assert.ok(T.family.records.every((r) => r.outside === 'web'));
   const when = T.family.defaults.when;

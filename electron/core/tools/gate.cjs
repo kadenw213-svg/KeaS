@@ -21,6 +21,7 @@
 'use strict';
 const path = require('path');
 const { reach, createRule } = require('./outsideText.cjs');
+const { effectOf: chromeEffect } = require('../connect/claudeChrome.cjs');
 
 // Verbs at the start of a tool name that only read. (No "query", "run" or "check": those can change things.)
 const READ_VERBS = ['get', 'list', 'search', 'read', 'find', 'fetch', 'view', 'show', 'lookup', 'describe', 'download', 'retrieve', 'browse', 'preview', 'inspect', 'count', 'suggest'];
@@ -282,7 +283,8 @@ function createGate(o = {}) {
       const rules = a.rules || { allow: [], deny: [] };
       if ((a.off || []).includes(server)) return done(deny('The person switched this connector off in Kea (Settings → AI → Advanced).'), 'read', false);
       if ((rules.deny || []).some((r) => ruleMatches(r, tool))) return done(deny('The person’s own Claude settings don’t allow this tool.'), 'read', false);
-      const effect = classify(tool);
+      // (The person's own Chrome, through the Claude in Chrome extension: Kea knows what each of its tools does.)
+      const effect = chromeEffect(tool) || classify(tool);
       // (The outside-text rule comes before the person's own Claude rules: nothing a page said gets a connector's
       // passwords or codes, and an email it asked for is the person's to send.)
       const outside = rule.verdict(a.chat, tool);
@@ -298,8 +300,9 @@ function createGate(o = {}) {
         }
         if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       }
-      const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
-      return ask(effect === 'read' || effect === 'write-external' ? 'public' : effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}${outside && outside.ask ? `; asked because ${outside.why}` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
+      const place = chromeEffect(tool) ? 'your Chrome' : server.replace(/^claude_ai_/, '').replace(/_/g, ' ');
+      const label = `${place}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
+      return ask(effect === 'read' || effect === 'write-external' ? 'public' : effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}${outside && outside.ask ? `; asked because ${outside.why}` : ''}`, place);
     }
     // A command: the chat works in its folder like a coding session, without asking.
     if (tool === 'Bash' || tool === 'PowerShell') {

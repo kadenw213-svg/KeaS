@@ -21,6 +21,13 @@ const API_OFF = /has not been used in project|it is disabled|SERVICE_DISABLED|ac
 // ---------- Plain words for Google's errors ----------
 /** A Google error for a step, in words the person can act on. */
 function googleStepError(err, what = 'sheet') {
+  // (The status stays on the error: the Google tools ask the person to choose a file Kea can't reach yet.)
+  const e = stepError(err, what);
+  if (err?.status) e.status = err.status;
+  e.cause = err;
+  return e;
+}
+function stepError(err, what) {
   const msg = String(err?.message || err || '');
   const service = what === 'drive' ? 'Google Drive' : 'Google Sheets';
   if (API_OFF.test(msg) || err?.code === 'API_OFF') return new Error(`${service} isn’t switched on for Kea yet, so this step can’t run. (For Kea’s owner: turn on the ${service} API in Kea’s Google Cloud project.)`);
@@ -182,6 +189,36 @@ async function sheetUpdate(fetchJson, a) {
   return { title, tab, results, added: addedRows };
 }
 
+// ---------- Sheets: a range of cells as it is (A1 notation) ----------
+const RANGE = /^[A-Za-z]{1,3}[0-9]{0,7}(:[A-Za-z]{1,3}[0-9]{0,7})?$|^[0-9]{1,7}:[0-9]{1,7}$/;
+/** "B2:D10" (or "B2", "A:C", "2:5") checked; anything else is refused before Google sees it. */
+function rangeOf(r, fallback = '') {
+  const s = String(r || fallback).trim().replace(/\$/g, '');
+  if (!RANGE.test(s)) throw new Error('Give the range the way a sheet names cells, for example B2:D10 (the tab’s name goes in `tab`).');
+  return s.toUpperCase();
+}
+/** Read a range's cells. Returns { title, tab, range, values } (rows of cells; `formulas` reads what was typed). */
+async function sheetRangeRead(fetchJson, a) {
+  const id = sheetId(a.sheetId);
+  const { tab, title } = await tabOf(fetchJson, id, a.tab);
+  const range = rangeOf(a.range, 'A1:ZZ');
+  const v = await fetchJson(`${SHEETS}/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(`${quoteTab(tab)}!${range}`)}?majorDimension=ROWS&valueRenderOption=${a.formulas ? 'FORMULA' : 'UNFORMATTED_VALUE'}&dateTimeRenderOption=FORMATTED_STRING`);
+  return { title, tab, range, values: v?.values || [] };
+}
+/** Write rows of cells starting at a range's first cell. Text stays text unless `interpret`. Returns { title, tab, range, cells }. */
+async function sheetRangeWrite(fetchJson, a) {
+  const id = sheetId(a.sheetId);
+  const rows = (Array.isArray(a.values) ? a.values : []).filter(Array.isArray).slice(0, 5000);
+  if (!rows.length) throw new Error('Nothing came in to write: give `values` as rows of cells, for example [["Name","Email"],["Dana","dana@example.com"]].');
+  const { tab, title } = await tabOf(fetchJson, id, a.tab);
+  const range = rangeOf(a.range);
+  const interpret = !!a.interpret;
+  const values = rows.map((r) => r.slice(0, 700).map((v) => (v === null || v === undefined ? null : outValue(v, interpret))));
+  const full = `${quoteTab(tab)}!${range}`;
+  const r = await fetchJson(`${SHEETS}/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(full)}?valueInputOption=${interpret ? 'USER_ENTERED' : 'RAW'}`, { method: 'PUT', body: JSON.stringify({ range: full, majorDimension: 'ROWS', values }) });
+  return { title, tab, range: String(r?.updatedRange || full).replace(/^.*!/, ''), cells: Number(r?.updatedCells) || values.reduce((n, x) => n + x.length, 0) };
+}
+
 // ---------- Drive: upload into a folder Kea made ----------
 const GOOGLE_OF = { docx: 'application/vnd.google-apps.document', doc: 'application/vnd.google-apps.document', xlsx: 'application/vnd.google-apps.spreadsheet', csv: 'application/vnd.google-apps.spreadsheet', pptx: 'application/vnd.google-apps.presentation' };
 const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', mp4: 'video/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', json: 'application/json', html: 'text/html' };
@@ -251,7 +288,7 @@ async function googleJson(url, init = {}) {
   const { app, net } = require('electron');
   const fake = !app.isPackaged && process.env.KEA_FAKE_GOOGLE;
   if (fake) {
-    const res = await net.fetch(url.replace(/^https:\/\/(sheets|www)\.googleapis\.com/, fake.replace(/\/$/, '')), init);
+    const res = await net.fetch(url.replace(/^https:\/\/(sheets|www|forms)\.googleapis\.com/, fake.replace(/\/$/, '')), init);
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(j.error?.message || `Google error ${res.status}`), { status: res.status });
     return j;
@@ -264,7 +301,7 @@ async function googleJson(url, init = {}) {
 async function handle(op, args = {}, fetchJson = googleJson) {
   const a = args && typeof args === 'object' ? args : {};
   const sheetOp = (fn) => fn(fetchJson, a).catch((e) => {
-    throw /^(The sheet has no|Choose the Google|Nothing came|Say which)/.test(String(e?.message)) ? e : googleStepError(e, 'sheet');
+    throw /^(The sheet has no|Choose the Google|Nothing came|Say which|Give the range)/.test(String(e?.message)) ? e : googleStepError(e, 'sheet');
   });
   switch (op) {
     case 'gsheet.read':
@@ -273,6 +310,10 @@ async function handle(op, args = {}, fetchJson = googleJson) {
       return sheetOp(sheetAppend);
     case 'gsheet.update':
       return sheetOp(sheetUpdate);
+    case 'gsheet.range.read':
+      return sheetOp(sheetRangeRead);
+    case 'gsheet.range.write':
+      return sheetOp(sheetRangeWrite);
     case 'drive.upload': {
       const file = String(a.path || '');
       if (!path.isAbsolute(file) || !fs.existsSync(file)) throw new Error(`Kea can’t find ${path.basename(file) || 'the file'} to upload.`);
@@ -295,4 +336,4 @@ async function handle(op, args = {}, fetchJson = googleJson) {
   }
 }
 
-module.exports = { handle, sheetRead, sheetAppend, sheetUpdate, driveUpload, googleStepError, placesFrom, resolvePlace, placesHere, tableOf };
+module.exports = { handle, googleJson, sheetRead, sheetAppend, sheetUpdate, sheetRangeRead, sheetRangeWrite, driveUpload, googleStepError, placesFrom, resolvePlace, placesHere, tableOf };

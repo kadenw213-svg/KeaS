@@ -18,6 +18,7 @@ const claudeCode = require('./claudeCode.cjs');
 const control = require('../tools/server.cjs');
 const { handleApp } = require('../ipc/ipcGuard.cjs');
 const { createPool } = require('./planWarm.cjs');
+const claudeChrome = require('../connect/claudeChrome.cjs');
 
 const running = new Map(); // run id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
@@ -90,8 +91,10 @@ const connectorsFor = (spec, on = true) => (spec && typeof spec.connectors === '
 /**
  * The claude command line for one turn (pure, for tests). `mcp`: Kea's private MCP config (JSON text).
  * `connectors`: whether the person's own MCP servers and claude.ai connectors load beside Kea's.
+ * `chrome`: whether the run may use the person's own Chrome through the Claude in Chrome extension
+ * (connect/claudeChrome.cjs): its tools load, and every one of them is asked of Kea's permission tool.
  */
-function planArgs(spec, mcp, connectors = false) {
+function planArgs(spec, mcp, connectors = false, chrome = false) {
   const ws = workspaceOf(spec);
   const web = spec.web === 'search' ? 'WebSearch' : spec.web ? 'WebSearch,WebFetch' : '';
   // In a folder, Claude Code's own file tools and shell, like a coding session: --restricted keeps the file tools
@@ -103,7 +106,7 @@ function planArgs(spec, mcp, connectors = false) {
   // With a folder or the person's connectors, whatever isn't allowed above is asked through Kea's permission tool:
   // the gate answers (files in the folder and commands there: yes; a connector that only reads or makes a draft: yes;
   // one that sends, posts, deletes or pays: the person is asked in the chat). Otherwise nothing else may run at all.
-  const asks = !!ws || connectors;
+  const asks = !!ws || connectors || chrome;
   const args = [
     '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--mcp-config', mcp,
@@ -115,7 +118,8 @@ function planArgs(spec, mcp, connectors = false) {
     ...(asks ? ['--permission-mode', ws ? 'acceptEdits' : 'default', '--permission-prompt-tool', `mcp__kea__${control.PERMISSION_TOOL}`] : ['--permission-mode', 'dontAsk']),
     // (None of the person's own Claude Code settings or hooks: the run's folder has none of its own either.)
     '--setting-sources', 'project',
-    ...systemArgs(spec.system)
+    ...(chrome ? claudeChrome.ARGS : []),
+    ...systemArgs(chrome ? `${String(spec.system || '')}\n\n${claudeChrome.SYSTEM}` : spec.system)
   ];
   if (spec.model) args.push('--model', String(spec.model));
   if (spec.effort) args.push('--effort', String(spec.effort));
@@ -434,15 +438,17 @@ async function start(id, spec, emit = () => {}) {
   }
   // (The person's own connectors, Settings → AI → Advanced: claudeConnectors.cjs.)
   const withConnectors = connectorsFor(spec, connectors.enabled());
+  // (Their own Chrome, through the Claude in Chrome extension: off unless they turned it on. claudeChrome.cjs.)
+  const withChrome = claudeChrome.usesChrome(spec, claudeChrome.enabled());
   const cwd = workspaceOf(spec);
   let conn;
   try {
-    conn = await control.openRun({ scope: scopeOf(spec), chat: String(spec.chat || ''), mode: 'full', permission: cwd || withConnectors ? { cwd, off: withConnectors ? connectors.off() : [], rules: withConnectors ? connectors.userRules() : { allow: [], deny: [] } } : null });
+    conn = await control.openRun({ scope: scopeOf(spec), chat: String(spec.chat || ''), mode: 'full', permission: cwd || withConnectors || withChrome ? { cwd, off: withConnectors ? connectors.off() : [], rules: withConnectors ? connectors.userRules() : { allow: [], deny: [] } } : null });
   } catch (err) {
     return { error: String(err.message || err), errorKind: 'failed' };
   }
   const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
-  const args = planArgs(spec, mcp, withConnectors);
+  const args = planArgs(spec, mcp, withConnectors, withChrome);
   if (cancelled.delete(id)) {
     conn.close();
     return { session: spec.resume || null, stopped: true };

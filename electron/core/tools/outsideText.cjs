@@ -51,6 +51,9 @@ function reach(record) {
   let outside = OUTSIDE.includes(r.outside) ? r.outside : '';
   let secret = SECRETS.includes(r.secret) ? r.secret : '';
   if (r.outside === 'no') return { outside: '', secret };
+  // (The person's own Chrome, through the Claude in Chrome extension: every one of its tools hands back what a web
+  // page says, whatever it is called. connect/claudeChrome.cjs.)
+  if (server === 'claude-in-chrome') return { outside: 'web', secret: '' };
   // (Kea's own tools that run in the window carry no marks of their own: they are named here. Its tools in the main
   // process say what they are in their records; none of Kea's own is guessed at.)
   // (Only Kea's own: a tool some other server gave one of these names is judged like any other.)

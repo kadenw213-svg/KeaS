@@ -79,6 +79,16 @@ export const assistant: Section = {
       when: (v) => v['ai.engine'] === 'claude-code',
       help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. Looking things up, drafts and ordinary changes just happen; before anything is sent, posted, deleted or paid for, Kea asks you in the chat. Nothing from them goes through Kea’s servers.'
     },
+    // (electron/core/connect/claudeChrome.cjs: Claude Code's --chrome, every call asked of Kea's gate. Off by default.)
+    {
+      key: 'assistant.claudeChrome',
+      label: 'Let Claude use your Chrome (Claude in Chrome extension)',
+      type: 'toggle',
+      default: false,
+      advanced: true,
+      when: (v) => v['ai.engine'] === 'claude-code',
+      help: 'For sites that refuse sign-in in Kea’s own browser, such as Google: in a chat, the AI can work in the Chrome you already use, where you are signed in. It needs the Claude in Chrome extension (claude.ai/chrome), signed in to the same Claude account; without it the AI tells you so. Looking at pages, clicking and typing just happen; before one of your files is put on a site, Kea asks you in the chat. Kea can’t see which button a click presses there, so paying and “prove you’re human” checks are left to you by the AI’s instructions and the extension’s own rules.'
+    },
     {
       key: 'design.style',
       group: 'Design',

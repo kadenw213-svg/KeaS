@@ -98,7 +98,7 @@ beforeEach(() => {
   delete process.env.FAKE_CLAUDE_FAIL;
   outbound.length = 0;
   opened.length = 0;
-  settings.set({ 'ai.engine': 'claude-code', 'assistant.connectors': null, 'assistant.connectorsOff': null, 'claude.ownOnly': null, 'privacy.shareUsage': null });
+  settings.set({ 'ai.engine': 'claude-code', 'assistant.connectors': null, 'assistant.connectorsOff': null, 'assistant.claudeChrome': null, 'claude.ownOnly': null, 'privacy.shareUsage': null });
 });
 const send = (id, extra = {}) => call('aiEngine:run', id, { engine: 'claude-code', chat: 'tab-1', content: [{ type: 'text', text: 'SECRET-PROMPT from the person' }], model: 'claude-opus-5-5', system: 'SECRET-SYSTEM Kea guidelines', web: false, tags: { feature: 'assistant.doc', call: { feature: 'sidebar:chat', conv: 'c-1', kind: 'panel', shape: { system: 28, lastUserText: 29, images: 0 } } }, ...extra });
 
@@ -197,6 +197,22 @@ test('the switch off: only Kea’s server, nothing asks, and claude.ai connector
   assert.equal(run.claudeAi, 'false');
   assert.equal(opened[0].permission, null);
   assert.equal((await call('assistant:connectors')).on, false);
+});
+
+test('their own Chrome switched on (connect/claudeChrome.cjs): the chat’s run gets --chrome and Kea’s gate, even with connectors off', async () => {
+  settings.set({ 'assistant.connectors': false, 'assistant.claudeChrome': true });
+  await send('r3c');
+  const [run] = runs();
+  assert.ok(run.args.includes('--chrome'));
+  assert.deepEqual(JSON.parse(run.args[run.args.indexOf('--settings') + 1]), { permissions: { ask: ['mcp__claude-in-chrome'] } });
+  assert.ok(run.args.includes('--strict-mcp-config'), 'their connectors stay off');
+  assert.equal(run.args[run.args.indexOf('--permission-mode') + 1], 'default');
+  assert.deepEqual(opened[0].permission, { cwd: '', off: [], rules: { allow: [], deny: [] } }, 'Kea’s permission tool is there to be asked');
+  // Off again: the run is what it was.
+  settings.set({ 'assistant.claudeChrome': null });
+  fs.rmSync(LOG, { force: true });
+  await send('r3d');
+  assert.ok(!runs()[0].args.includes('--chrome'));
 });
 
 test('one connector switched off in Settings: the gate is told, and refuses it as a whole', async () => {
