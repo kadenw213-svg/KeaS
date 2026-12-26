@@ -1,6 +1,7 @@
 // Whether Kea is staying up to date, so it never goes stale without saying so (src/lib/updateState.ts shows it):
 //   - its own update checks: when the last one was tried and when one last worked, how many failed in a row and why,
-//     and since when a downloaded update has been waiting to install;
+//     since when a downloaded update has been waiting to install, and an install that was started but left Kea on
+//     the old version (core/app/updateFlow.cjs);
 //   - what the servers say (docs/protocol.md section 0): the newest Kea they know of (so "Update available" shows even
 //     when GitHub can't be reached from here), and a server that turned this Kea away as too old (426).
 // Kept in update-health.json in Kea's profile folder, so failures that span restarts still add up. Electron-free (the
@@ -8,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const EMPTY = { lastCheckAt: null, lastOkAt: null, failures: 0, lastError: null, available: null, downloaded: null, latest: {}, tooOld: {} };
+const EMPTY = { lastCheckAt: null, lastOkAt: null, failures: 0, lastError: null, available: null, downloaded: null, installing: null, installFailed: null, latest: {}, tooOld: {} };
 
 /** "0.85.0" newer than "0.84.9"? Unreadable versions are never newer. */
 function newer(a, b) {
@@ -59,7 +60,9 @@ function createUpdateHealth({ file, version = () => '0.0.0', now = () => Date.no
     // (The Kea account server's refusal comes first: it's the one that stops the most.)
     const refusals = Object.entries(s.tooOld || {}).filter(([, x]) => x && (!x.minVersion || newer(x.minVersion, v))).map(([from, x]) => ({ ...x, from }));
     const tooOld = refusals.find((x) => x.from === 'account') || refusals[0] || null;
-    return { version: v, lastCheckAt: s.lastCheckAt, lastOkAt: s.lastOkAt, failures: s.failures, lastError: s.lastError, available, downloaded, latest, tooOld };
+    // An install that left Kea on the old version is over once Kea runs that version or a newer one.
+    const installFailed = s.installFailed && newer(s.installFailed.version, v) ? s.installFailed : null;
+    return { version: v, lastCheckAt: s.lastCheckAt, lastOkAt: s.lastOkAt, failures: s.failures, lastError: s.lastError, available, downloaded, installFailed, latest, tooOld };
   }
 
   return {
@@ -99,6 +102,35 @@ function createUpdateHealth({ file, version = () => '0.0.0', now = () => Date.no
       const s = load();
       if (s.downloaded?.version !== v) s.downloaded = { version: String(v), at: now() };
       save();
+    },
+    /** The downloaded update isn't held any more (its file is gone or failed its checksum): nothing is waiting. */
+    notHeld() {
+      const s = load();
+      if (!s.downloaded) return;
+      s.downloaded = null;
+      save();
+    },
+    /** Kea is starting the installer for this version (null: it didn't start after all). */
+    installing(v) {
+      const s = load();
+      s.installing = v ? { version: String(v), at: now() } : null;
+      save();
+    },
+    /**
+     * Kea started. An install that was started and left Kea older than the version it installed has failed: kept (and
+     * returned, for the log) until Kea runs that version. A download from an earlier run isn't held until this run has
+     * checked its file, so it isn't "waiting" yet.
+     */
+    started() {
+      const s = load();
+      const v = ver();
+      const was = s.installing;
+      if (was) s.installFailed = newer(was.version, v) ? { version: was.version, at: now() } : null;
+      else if (s.installFailed && !newer(s.installFailed.version, v)) s.installFailed = null;
+      s.installing = null;
+      s.downloaded = null;
+      save();
+      return was && s.installFailed ? s.installFailed : null;
     },
     /** A server's /v1/health: the newest Kea it knows of (docs/protocol.md section 0). Older servers don't say. */
     serverSays(from, health) {

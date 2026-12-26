@@ -11,6 +11,8 @@ export interface UpdateHealth {
   /** A newer version found (and since when), and one downloaded and waiting to install (since when). */
   available: { version: string; at: number } | null;
   downloaded: { version: string; at: number } | null;
+  /** Kea started the installer for this version and is still older than it. Older builds of the bridge don't say. */
+  installFailed?: { version: string; at: number } | null;
   /** The newest Kea a server knows of, when it's newer than this one (from: 'account' or 'org:<address>'). */
   latest: { version: string; from: string; at: number } | null;
   /** A server turned this Kea away as too old (426). */
@@ -25,6 +27,8 @@ export interface UpdateState {
   percent?: number;
   message?: string;
   notes?: string;
+  /** The update that was "ready" isn't held any more (its file is gone or damaged): "Restart to update" goes away. */
+  gone?: boolean;
 }
 
 /** This module’s part of window.api. */
