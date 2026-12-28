@@ -1,4 +1,4 @@
-// Pay codes: a job's pay rate (Lifeguard $15, Swim instructor $18). The owner, or anyone with paycodes.manage, makes
+// Pay codes: a job's pay rate (Cashier $15, Shift lead $18). The owner, or anyone with paycodes.manage, makes
 // them; anyone with paycodes.assign gives them to people. Each person has one default code. Every shift and punch
 // carries a code, and a person switches freely among the codes they were given (no approval); they never see codes
 // they weren't given. People always see their own codes, rates and hours (GET /v1/orgs/:id/me/pay); seeing other

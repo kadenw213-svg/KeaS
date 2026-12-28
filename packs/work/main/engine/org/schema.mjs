@@ -204,7 +204,7 @@ CREATE TABLE IF NOT EXISTS org_time_off (
   created_at INTEGER NOT NULL, decided_by TEXT, decided_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS org_time_off_org ON org_time_off(org_id, start_date);
--- Pay codes: a job's pay rate (Lifeguard $15, Swim instructor $18). rate is sealed (AES-256-GCM with the server's
+-- Pay codes: a job's pay rate (Cashier $15, Shift lead $18). rate is sealed (AES-256-GCM with the server's
 -- org data key, bound to the code's id), never plain text. department_id and position_id say where the code belongs
 -- (optional). A code that was ever used is turned off (active = 0) rather than deleted.
 CREATE TABLE IF NOT EXISTS org_pay_codes (

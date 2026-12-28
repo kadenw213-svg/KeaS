@@ -182,7 +182,7 @@ export function fileTools(chatId: string): AssistantTool[] {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code'] },
-          name: { type: 'string', description: 'The file name without extension, e.g. "Missing availability"' },
+          name: { type: 'string', description: 'The file name without extension, e.g. "Budget summary"' },
           show: { type: 'boolean', description: 'Only when the person asked to see or open it: show it beside the chat.' }
         },
         required: ['kind', 'name']
@@ -205,7 +205,7 @@ export function fileTools(chatId: string): AssistantTool[] {
     {
       name: 'open_file',
       description: 'Open a file in Kea so you can change it with its editor: a full path, or just its name (Kea looks in this chat’s folder, its project’s folder, the Home folder and the files this chat’s background jobs saved). Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only read a file, use read_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
-      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Availability.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' }, show: { type: 'boolean', description: 'Only when the person asked to see it: show it beside the chat.' } }, required: ['file'] },
+      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Budget.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' }, show: { type: 'boolean', description: 'Only when the person asked to see it: show it beside the chat.' } }, required: ['file'] },
       async run({ file, show }) {
         const f = String(file || '').trim();
         const p = projectOfTab(chatId);

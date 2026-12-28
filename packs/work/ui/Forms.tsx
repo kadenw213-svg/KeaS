@@ -613,7 +613,7 @@ function FormEditor({ org, form, onDeleted }: { org: Org; form: Form; onDeleted(
         <Check label="After the deadline, people can send changes for you to approve" checked={allowChanges} onChange={touch(setAllowChanges)} />
         <Field label="Save these blocks as a template">
           <div className="wk-form-row">
-            <input className="input sm" placeholder="Template name, for example Lifeguard blocks" value={tplName} onChange={(e) => setTplName(e.target.value)} />
+            <input className="input sm" placeholder="Template name, for example Weekday blocks" value={tplName} onChange={(e) => setTplName(e.target.value)} />
             <button className="btn sm" disabled={!tplName.trim() || !blocks.length} onClick={async () => (await act(`/v1/orgs/${org.id}/block-sets`, { name: tplName, blocks }, 'Template saved.')) && setTplName('')}>
               Save template
             </button>

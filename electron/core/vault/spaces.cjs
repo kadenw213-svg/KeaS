@@ -1,4 +1,4 @@
-// Spaces (Kea 0.184): the person's areas, such as "Media" or "YMCA". Each space is one real folder that holds
+// Spaces (Kea 0.184): the person's areas, such as "Media" or "Club". Each space is one real folder that holds
 // everything about that area: its documents, its pipelines (in its Pipelines folder), their research and memory, and
 // what the AI remembers about the folder (.kea-memory.md).
 // - Where: Kea cloud › Spaces when Kea cloud is on (so every PC the person signs in on has them), else

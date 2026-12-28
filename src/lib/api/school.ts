@@ -531,7 +531,7 @@ export interface ScholarItem {
   end: string | null;
   due: string | null;
   module: string | null;
-  /** Room or place ("PPSC Rampart Range Campus, E112", "Online"). */
+  /** Room or place ("North Campus, E112", "Online"). */
   location: string | null;
   /** The location is the class's usual room for this kind of meeting, not one this item names itself. */
   locationUsual: boolean;

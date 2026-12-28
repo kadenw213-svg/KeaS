@@ -80,7 +80,7 @@ export function ControlPanel() {
       ))}
 
       <div className="control-add">
-        <input className="input" placeholder="New app’s name (e.g. My video pipeline)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <input className="input" placeholder="New app’s name (e.g. My weekly report)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
         <button className="btn primary sm" onClick={add}>
           Add a connection
         </button>

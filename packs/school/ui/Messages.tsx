@@ -250,7 +250,7 @@ export function MessagesView({ courses, openId, reply }: { courses: ScholarCours
       </div>
       {editSig !== null && (
         <div className="ml-sig">
-          <textarea value={editSig} onChange={(e) => setEditSig(e.target.value)} rows={4} placeholder={'Kaden Walsh\nStudent, CHE1011'} autoFocus />
+          <textarea value={editSig} onChange={(e) => setEditSig(e.target.value)} rows={4} placeholder={'Alex Morgan\nStudent, BIO 101'} autoFocus />
           <label className="ml-sig-opt">
             <input type="checkbox" checked={signReplies} onChange={(e) => useSettings.getState().set({ 'scholar.mailSignatureReplies': e.target.checked })} /> Add it to replies too
           </label>

@@ -238,7 +238,7 @@ function VaultSetup() {
   const fields: Field[] = [
     ...(confirmKey ? [{ name: 'hubKeyOk', label: 'This fingerprint matches the one shown on the server’s computer', type: 'checkbox', required: true } as Field] : []),
     { name: 'orgName', label: 'Organization', required: true },
-    { name: 'state', label: 'State (two letters)', required: true, placeholder: 'CO' },
+    { name: 'state', label: 'State (two letters)', required: true, placeholder: 'CA' },
     { name: 'tz', label: 'Time zone', type: 'select', required: true, options: TIME_ZONES.map((z) => ({ value: z, label: z.split('/')[1].replace('_', ' ') })) },
     { name: 'name', label: 'Your name', required: true },
     { name: 'email', label: local ? 'Your email' : 'Your Kea account email', type: 'email', required: true },

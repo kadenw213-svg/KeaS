@@ -33,7 +33,7 @@ The vault root is where workspaces already are (`spaces.homeHere()`): Kea cloud 
 <vault root>\
   _me\about-me.md                 what Kea knows about the person (note lines under subject headings)
   _sites\<host>.md                site memory: one note a site (instagram.com.md)
-  _apps\<app>.md                  app memory: one note an app on the PC (roblox-studio.md)
+  _apps\<app>.md                  app memory: one note an app on the PC (photoshop.md)
   _home\.kea-vault\…              the Home project: chats and files that are in no workspace
   <project>\                      a workspace: the person's own files, anywhere in it
     .kea-vault\
@@ -81,7 +81,7 @@ Body in markdown. A link to another note is [[january-plan]] or [[January plan]]
 
 ### Note lines
 About-me, the brief and the notes folded from older Keas hold lines Kea can change one at a time:
-`- Lessons run Monday to Thursday. <!-- {"id":"n1x9k2","at":"2026-12-11","until":"2027-01-03","src":"chat about …"} -->`
+`- The shop is closed on Mondays. <!-- {"id":"n1x9k2","at":"2026-12-11","until":"2027-01-03","src":"chat about …"} -->`
 under `## Subject` headings. A line typed by hand with no comment gets its id from its words.
 
 ### Site and app memory (`_sites\<host>.md`, `_apps\<app>.md`)

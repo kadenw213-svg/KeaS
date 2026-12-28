@@ -300,10 +300,10 @@ function SetUpOrg({ onDone }: { onDone(): void }) {
       <p className="muted af-small">It lives in Kea on this computer: schedules, the time clock, pay codes, forms, training and payroll. Your staff reach it from Kea or their phone while Kea is running here.</p>
       <div className="wk-form-grid">
         <Field label="Name">
-          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="For example Westside Pool" maxLength={120} />
+          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="For example Main Street Cafe" maxLength={120} />
         </Field>
         <Field label="State" hint="Two letters. Picks the labor rules on top of federal ones.">
-          <input className="input" value={state} maxLength={2} onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="CO" />
+          <input className="input" value={state} maxLength={2} onChange={(e) => setState(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} placeholder="CA" />
         </Field>
       </div>
       <Advanced>

@@ -460,7 +460,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     const allTopics = tickedChapters.every((ch) => keysOf(ch, tree.get(ch) || new Map()).every((k) => sel.has(k)));
     // (The Study page of a test shows only its chapters: that isn't the whole class.)
     const everyChapter = !scope.itemId && allKeys.length > 0 && allKeys.every((k) => sel.has(k)) && (curriculum || []).every((ch) => scope.chapters.includes(ch));
-    // (Some topics ticked: the header names them, "CHE1011 · 7.2 Reaction rates", not the chapter.)
+    // (Some topics ticked: the header names them, "CHEM101 · 7.2 Reaction rates", not the chapter.)
     // (A test's own page with all its chapters ticked: the test's name, "Midterm 2", rather than "Ch 3, Ch 4 and 1 more".)
     const wholeTest = !!scope.itemId && !!scope.title && allTopics && !sel.has(BOOKMARKS) && !sel.has(WEAK) && scope.chapters.every((ch) => tickedChapters.includes(ch));
     const title = wholeTest ? scope.title : allTopics || sel.has(BOOKMARKS) || sel.has(WEAK) ? '' : tickedTitle('', chapterKeys, (ch) => keysOf(ch, tree.get(ch) || new Map()));

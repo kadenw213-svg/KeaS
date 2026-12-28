@@ -256,7 +256,7 @@ export function PayCodesAdmin({ org }: { org: Org }) {
       {!list.data.hasKey && <p className="af-info">This server can’t keep pay rates yet. Whoever runs it needs to set it up for pay codes.</p>}
       <Card title="New pay code">
         <div className="wk-form-row">
-          <input className="input sm" placeholder="Name, for example Lifeguard" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input sm" placeholder="Name, for example Cashier" value={name} onChange={(e) => setName(e.target.value)} />
           <label className="wk-inline" title="Pay per hour">
             $<Num value={rate} onChange={setRate} step={0.25} />/h
           </label>
@@ -289,7 +289,7 @@ export function PayCodesAdmin({ org }: { org: Org }) {
         </Advanced>
       </Card>
       <Card title="Pay codes">
-        {!list.data.codes.length && <p className="muted">No pay codes yet. Make one for each job, for example Lifeguard and Swim instructor.</p>}
+        {!list.data.codes.length && <p className="muted">No pay codes yet. Make one for each job, for example Cashier and Shift lead.</p>}
         {list.data.codes.map((c) => (
           <CodeRow key={c.id} org={org} c={c} depts={depts} history={history} />
         ))}

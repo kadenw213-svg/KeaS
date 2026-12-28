@@ -64,7 +64,7 @@ export const scholar: Section = {
     { key: 'scholar.notifyMissing', label: 'Notify me of missing and late work', type: 'toggle', default: true, help: 'Once for each piece of work that passes its due time without being checked off.' },
     { key: 'scholar.gapAttempts', label: 'Times Kea looks for missing instructions or a rubric before telling you', type: 'number', default: 1, min: 1, max: 3, step: 1, advanced: true, help: 'For upcoming work Kea has no instructions or rubric for. Each look uses some of your AI limits; the same gap is never looked for again after this.' },
     { key: 'library.url', label: 'School library', type: 'text', default: '', help: 'Your school library’s web address (for example library.myschool.edu). The assignment bar’s Library button opens it in its own Kea window, where you sign in with your school account and find sources.' },
-    { key: 'scholar.notifyQuietClasses', label: 'Classes to keep quiet', type: 'text', default: '', advanced: true, help: 'Class codes, separated by commas (BIO1112, ENG1001). Their news still goes to Notifications.' },
+    { key: 'scholar.notifyQuietClasses', label: 'Classes to keep quiet', type: 'text', default: '', advanced: true, help: 'Class codes, separated by commas (BIO101, ENG102). Their news still goes to Notifications.' },
     { key: 'scholar.notifyQuietFrom', label: 'Quiet hours from', type: 'text', default: '', advanced: true, help: 'Like 22:00. Notifications in the quiet hours come without a sound.' },
     { key: 'scholar.notifyQuietTo', label: 'Quiet hours until', type: 'text', default: '', advanced: true, help: 'Like 07:00.' },
     { key: 'scholar.background', label: 'Keep checking when Kea’s window is closed', type: 'toggle', default: true, help: 'Closing the window leaves Kea in the notification area (by the clock), so the class checks and paused scans still run. Quit from its icon there.' },
@@ -80,7 +80,7 @@ export const scholar: Section = {
         { value: 'sonnet', label: 'Sonnet (quick, lighter on your plan)' },
         { value: 'opus', label: 'Opus (most thorough)' }
       ],
-      help: 'When you ask the chat about class work Kea doesn’t have yet (a lab’s procedure on Science Interactive), Kea reads your class site for it, read-only. What it finds is kept for next time.'
+      help: 'When you ask the chat about class work Kea doesn’t have yet (a lab’s procedure on an outside platform), Kea reads your class site for it, read-only. What it finds is kept for next time.'
     },
     {
       key: 'scholar.guidesModel',

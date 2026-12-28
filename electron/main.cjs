@@ -155,7 +155,7 @@ app.whenReady().then(() => {
   require('./core/engine/watchdog.cjs').main().start();
   // Kea's own web search, for an AI that can't search by itself (Kea 0.186, freeSearch.cjs).
   require('./core/tools/builtin/freeSearch.cjs').register();
-  // Spaces (Kea 0.184): Media, YMCA…, each one folder of its own (spaces.cjs). A move keeps Recent and sidebar chats.
+  // Spaces (Kea 0.184): Media, Club…, each one folder of its own (spaces.cjs). A move keeps Recent and sidebar chats.
   require('./core/vault/spaces.cjs').register(ipcMain, {
     onMoved: (from, to) => {
       openSave.recentMoved(from, to);

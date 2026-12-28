@@ -136,7 +136,7 @@ the chapter, and a label that names no chapter of the class is dropped.
 
 ## Every piece of graded work goes on the calendar (no exceptions)
 
-In August a CHE1011 scan found the class's lab schedule (Lab reports #1-#10, done on an outside lab site and handed
+In August a CHEM101 scan found the class's lab schedule (Lab reports #1-#10, done on an outside lab site and handed
 in to D2L folders that stayed hidden until a lab kit was verified), transcribed it into `data/downloads/` and wrote
 "add these 11 items" in `raw_notes.md`, then never extracted it. Nothing on the calendar said the labs existed, no
 later check could see the hidden folders, and the student lost the points. So:
@@ -214,7 +214,7 @@ the class site should see a student's normal traffic, not a robot's.
 
 **Kea's pre-check.** Before a daily check, Kea itself asks D2L's API for every class's announcements, grades, assignment
 folders, quizzes and content list, compares them with its last check, and starts you only for classes where
-something changed. Then the arguments look like `only CHE1011 BIO1112 -- Kea pre-check: data/digests/kea-precheck/<date>`,
+something changed. Then the arguments look like `only CHEM101 BIO101 -- Kea pre-check: data/digests/kea-precheck/<date>`,
 followed by what changed.
 - Check only the listed classes. For every other class, run `digest-record-sent --course <CODE> --skipped`.
 - The pre-check folder holds the API answers Kea already fetched, trimmed for you: `<CODE>-news.min.json`,
@@ -278,8 +278,8 @@ of everything sets them up to fail). The Inbox gets **one message per thing, as 
   new; don't send its text. Then run `digest-record-sent --course <CODE> --message-id kea:<date>`. A quiet day sends
   nothing.
 
-**Progress.** Call `mcp__kea__kea_progress` with one short, plain sentence at each major step ("Reading CHE1011's
-Module 6", "Checking BIO1112's Chapter 34 against the syllabus"), so the student can see what's happening. Write for a
+**Progress.** Call `mcp__kea__kea_progress` with one short, plain sentence at each major step ("Reading CHEM101's
+Module 6", "Checking BIO101's Chapter 34 against the syllabus"), so the student can see what's happening. Write for a
 student, not an engineer.
 
 **No textbook chapters, ever.** Kea never writes a textbook, a chapter reading, chapter notes for the student or any

@@ -136,7 +136,7 @@ function realOf(file) {
  */
 function resolveIn(cwd, given) {
   const raw = String(given ?? '').trim();
-  if (!raw) throw new Error('Give a file path inside the scan folder (for example data/downloads/BIO1112/syllabus.pdf.txt).');
+  if (!raw) throw new Error('Give a file path inside the scan folder (for example data/downloads/BIO101/syllabus.pdf.txt).');
   if (/^\\\\|^[\\/]{2}/.test(raw) || /\0/.test(raw)) throw new Error('That path isn’t inside the scan folder. Only files in this folder can be used.');
   const root = fs.realpathSync.native(cwd);
   const file = path.resolve(cwd, raw);
@@ -234,7 +234,7 @@ const mtime = (ctx, rel) => {
 
 function toolGlob(ctx, a) {
   const pattern = String(a.pattern || '').trim().replace(/\\/g, '/');
-  if (!pattern) throw new Error('Give a pattern, for example "data/downloads/BIO1112/**/*.txt".');
+  if (!pattern) throw new Error('Give a pattern, for example "data/downloads/BIO101/**/*.txt".');
   const base = a.path ? resolveIn(ctx.cwd, a.path) : { file: ctx.cwd, rel: '' };
   if (!pathAllowed(ctx.rules, 'Glob', base.rel)) throw new Error(refusal('Glob', base.rel));
   if (/^([a-z]:|\/|\.\.(\/|$))/i.test(pattern) || /(^|\/)\.\.(\/|$)/.test(pattern)) throw new Error('That pattern points outside the scan folder. Only files inside this folder can be listed.');
@@ -512,8 +512,8 @@ async function toolWebSearch(ctx, a) {
 // ---------- The tools the model is offered ----------
 const obj = (properties, required = []) => ({ type: 'object', properties, required });
 const FILE_TOOLS = {
-  Read: { description: 'Read a text file in the scan folder (a path relative to it, like "data/downloads/BIO1112/syllabus.pdf.txt"). Long files come in parts: use offset (first line, from 1) and limit (how many lines). A picture file (.png, .jpg) is shown to you. PDFs can’t be read: read their .txt copy.', input_schema: obj({ file_path: { type: 'string' }, offset: { type: 'integer', minimum: 1 }, limit: { type: 'integer', minimum: 1 } }, ['file_path']) },
-  Glob: { description: 'List files in the scan folder that match a pattern, newest first, e.g. "data/downloads/BIO1112/**/*.txt" or "*.min.json". `path`: a folder to look in.', input_schema: obj({ pattern: { type: 'string' }, path: { type: 'string' } }, ['pattern']) },
+  Read: { description: 'Read a text file in the scan folder (a path relative to it, like "data/downloads/BIO101/syllabus.pdf.txt"). Long files come in parts: use offset (first line, from 1) and limit (how many lines). A picture file (.png, .jpg) is shown to you. PDFs can’t be read: read their .txt copy.', input_schema: obj({ file_path: { type: 'string' }, offset: { type: 'integer', minimum: 1 }, limit: { type: 'integer', minimum: 1 } }, ['file_path']) },
+  Glob: { description: 'List files in the scan folder that match a pattern, newest first, e.g. "data/downloads/BIO101/**/*.txt" or "*.min.json". `path`: a folder to look in.', input_schema: obj({ pattern: { type: 'string' }, path: { type: 'string' } }, ['pattern']) },
   Grep: { description: 'Search the text of files in the scan folder for words or a regular expression. `path`: a file or folder; `glob`: only files matching it (e.g. "*.json"); `output_mode`: "content" (matching lines, the default), "files_with_matches" or "count"; `-i`: ignore case.', input_schema: obj({ pattern: { type: 'string' }, path: { type: 'string' }, glob: { type: 'string' }, output_mode: { type: 'string', enum: ['content', 'files_with_matches', 'count'] }, '-i': { type: 'boolean' } }, ['pattern']) },
   Write: { description: 'Write a whole file under data/ in the scan folder (it replaces the file if it exists). Never the database or Kea’s own records: calendar changes go through the engine’s commands.', input_schema: obj({ file_path: { type: 'string' }, content: { type: 'string' } }, ['file_path', 'content']) },
   Edit: { description: 'Replace exact text in a file under data/: old_string (copied exactly from the file, enough of it to be the only match) becomes new_string. replace_all changes every match.', input_schema: obj({ file_path: { type: 'string' }, old_string: { type: 'string' }, new_string: { type: 'string' }, replace_all: { type: 'boolean' } }, ['file_path', 'old_string', 'new_string']) },
@@ -572,7 +572,7 @@ const clip = (s) => (s.length <= RESULT_CHARS ? s : `${s.slice(0, RESULT_CHARS)}
 const INTRO = (label) => `You are Kea's class-scan agent, running on ${label} for a student. You work unattended inside one folder, the scan folder: nobody reads along and nobody can answer a question, so never ask one. Do the task you are given from start to end with the tools you have, then finish with a short plain summary for the student.
 
 How to work here:
-- Every tool is run by Kea. File paths are relative to the scan folder (for example data/downloads/BIO1112/syllabus.pdf.txt). You can read and search inside this folder only, and write only under data/.
+- Every tool is run by Kea. File paths are relative to the scan folder (for example data/downloads/BIO101/syllabus.pdf.txt). You can read and search inside this folder only, and write only under data/.
 - The Bash tool runs exactly one command of Kea's engine at a time, \`uv run academic-sync <command> …\`. There is no shell: no pipes, no "&&", no redirects, no other programs. Don't run --help and don't read the engine's source: every command you may need is listed in the guidelines below.
 - The class site is read only through the mcp__kea__ tools. Call mcp__kea__kea_progress now and then with one short sentence about what you are doing.
 - Call one or a few tools, read what they return, then decide the next step. Use the exact tool names and argument names. When a tool returns an error, read it and try a different way; don't repeat the same call.

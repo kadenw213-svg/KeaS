@@ -58,7 +58,7 @@ function describe(e) {
 // make it "closer to Kea's calendar in showing what is due and when"):
 // - a class's week of readings (weekly_reading, and its "No reading: ..." notes) stays out, as on Kea's own Calendar,
 //   where it's never on a day (gcal.readings to keep them);
-// - work due at a time is an all-day item on its due day with the time in its title ("BIO1112 · Lab 11 Handout · due
+// - work due at a time is an all-day item on its due day with the time in its title ("BIO101 · Lab 11 Handout · due
 //   11:59 PM"), not a half-hour block before midnight (gcal.dueAs 'block' for the block);
 // - class-site leftovers come off titles ("Online Quiz 5 (D2L quiz 1470283)").
 const DEFAULTS = { readings: false, dueAs: 'day' };
@@ -96,7 +96,7 @@ function forGoogle(events, opts = DEFAULTS) {
     const d = e.detail;
     if (d && d.type === 'weekly_reading' && !opts.readings) continue;
     let ev = { ...e, title: tidy(e.title) || e.title };
-    // A class meeting named only for its topic ("BIO1112 · Chapter 54: Community Ecology") says it's a class.
+    // A class meeting named only for its topic ("BIO101 · Chapter 54: Community Ecology") says it's a class.
     if (d && CLASS_MEETING.has(d.type) && !/\b(class|lecture|seminar|recitation|office hours|lab)\b/i.test(ev.title)) ev.title = ev.title.replace(/^([^·]+ · )?/, (m) => `${m}Class: `);
     if (d?.due && d.day && opts.dueAs !== 'block') {
       const { start, end, ...rest } = ev;

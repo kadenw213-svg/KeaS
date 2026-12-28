@@ -514,7 +514,7 @@ function searchForGuide(ws, rel, pattern) {
 }
 
 const GUIDE_FILE_TOOLS = [
-  { name: 'read_file', description: 'Read a file in the class folder (a path the brief or content.md gives, e.g. "data/guides/BIO1112/content.md", a downloaded file or its text copy, a saved procedure). PDFs, Word files and slides come as their text. Long files come in parts: call again with the next_offset it gives.', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer', minimum: 0 } }, required: ['path'] } },
+  { name: 'read_file', description: 'Read a file in the class folder (a path the brief or content.md gives, e.g. "data/guides/BIO101/content.md", a downloaded file or its text copy, a saved procedure). PDFs, Word files and slides come as their text. Long files come in parts: call again with the next_offset it gives.', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer', minimum: 0 } }, required: ['path'] } },
   { name: 'search_file', description: 'Find the lines of a class-folder file that match words or a regular expression (any case), each with the line before and after: the way to look through content.md for the lab manual, notebook rules, paper guidelines, citation style or late policy.', input_schema: { type: 'object', properties: { path: { type: 'string' }, pattern: { type: 'string' } }, required: ['path', 'pattern'] } },
 ];
 const SITE_TOOLS = ['d2l_open', 'page_click', 'd2l_fetch', 'd2l_download'];

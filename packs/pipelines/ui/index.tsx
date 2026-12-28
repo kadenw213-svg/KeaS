@@ -17,7 +17,7 @@ export default definePack({
   // (The workspace bar is always above the Pipelines screen.)
   framed: live(() => true, () => () => {}),
   // (Under the Pipelines screen, what is typed starts an ordinary chat: the AI designs the pipeline with the person there.)
-  asks: { studio: { placeholder: 'Describe what to automate, for example “each Monday, find 5 video ideas and save them in a document”' } },
+  asks: { studio: { placeholder: 'Describe what to automate, for example “each Monday, gather the week’s news on a topic and save it in a document”' } },
   settings: [{ ...settingsSection, after: 'code' }],
   parts: {
     // Settings → Pipelines, under its settings: the PCs that run pipelines, the trigger log, models on this PC.

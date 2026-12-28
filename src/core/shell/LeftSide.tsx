@@ -227,7 +227,7 @@ export function LeftSide({ folded }: { folded: boolean }) {
   // (The premade workspaces of packs that are off: choosing one turns its pack on and opens it.)
   const templates = packs.filter((p) => p.canRun && !p.on && p.manifest?.workspace);
   const make = async () => {
-    const name = await prompt('New workspace', 'Name (for example Kesowyn, Media or YMCA)', '');
+    const name = await prompt('New workspace', 'Name (for example Trip, Newsletter or Shop)', '');
     if (!name?.trim()) return;
     try {
       const s = await createSpace(name.trim());

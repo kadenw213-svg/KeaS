@@ -38,7 +38,7 @@ for the guidelines below, never copy them into notes).
 lists the chapters (with what each is missing), the outcomes already saved (with their chapters, `auto` when Kea
 matched them by their words), the guidelines and the syllabus documents Kea read.
 
-Call `mcp__kea__kea_progress` as you go ("Reading BIO1112's syllabus outcomes", "Filling Chapter 27's sections").
+Call `mcp__kea__kea_progress` as you go ("Reading BIO101's syllabus outcomes", "Filling Chapter 27's sections").
 
 ## 2. The syllabus: outcomes, topical outline, guidelines
 

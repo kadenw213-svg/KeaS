@@ -52,7 +52,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
   };
   const list = (v, name, max = 500) => { if (v == null) return []; if (!Array.isArray(v) || v.length > max) bad(`${name} must be a list.`); return v; };
   const tags = (v) => list(v, 'Tags', 30).map((t) => V.str(t, 'Tag', { min: 1, max: 30 }).toLowerCase());
-  const validTz = (tz) => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { bad('Pick a real time zone, like America/Denver.'); } };
+  const validTz = (tz) => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { bad('Pick a real time zone, like America/New_York.'); } };
   const cents = (v, name) => (v == null || v === '' ? null : Math.round(num(v, name, { min: 0, max: 1e7 }) * 100));
   /** A role's reach: 'org' (or nothing) for the whole organization, or a list of its department ids. */
   const parseScope = (oid, v) => {

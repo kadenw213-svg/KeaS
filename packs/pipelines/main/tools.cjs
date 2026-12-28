@@ -66,7 +66,7 @@ function records(o) {
         type: 'object',
         properties: {
           pipeline: { type: 'string', description: 'To change one: its name or folder. Left out: a new pipeline' },
-          name: { type: 'string', description: 'A short name ("Weekly video ideas")' },
+          name: { type: 'string', description: 'A short name ("Weekly news digest")' },
           about: { type: 'string', description: 'One or two sentences: what it does and what it makes' },
           instructions: { type: 'string', description: 'The pipeline’s instructions, given to every step: what it is for, who it is for, what good work looks like, the rules it keeps, what it must never do' },
           triggers: {

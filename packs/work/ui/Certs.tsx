@@ -222,7 +222,7 @@ function Types({ org }: { org: Org }) {
       {admin && (
         <Card title="New certification">
           <div className="wk-form-row">
-            <input className="input sm" placeholder="Name, for example Lifeguard" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input sm" placeholder="Name, for example First aid" value={name} onChange={(e) => setName(e.target.value)} />
             <label className="wk-inline">
               Valid for <Num value={months} onChange={setMonths} /> months
             </label>
@@ -303,7 +303,7 @@ function Classes({ org }: { org: Org }) {
     <div className="wk-stack">
       <Card title="New class">
         <div className="wk-form-row">
-          <input className="input sm" placeholder="Title, for example Lifeguard recertification" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input sm" placeholder="Title, for example First aid renewal" value={title} onChange={(e) => setTitle(e.target.value)} />
           <select className="input sm" value={cert} onChange={(e) => setCert(e.target.value)} title="Finishing the class gives this certification">
             <option value="">Gives no certification</option>
             {types.map((t) => (

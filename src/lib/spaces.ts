@@ -1,4 +1,4 @@
-// Spaces (Kea 0.184): the window's side of electron/core/vault/spaces.cjs. A space (Media, YMCA…) is one folder holding that
+// Spaces (Kea 0.184): the window's side of electron/core/vault/spaces.cjs. A space (Media, Club…) is one folder holding that
 // area's documents, pipelines and AI memory. The picked one (setting `spaces.active`, '' = Everything) narrows Files,
 // Pipelines and Sessions to it, and new files are saved into it.
 import { create } from 'zustand';

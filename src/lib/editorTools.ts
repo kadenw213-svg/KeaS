@@ -289,7 +289,7 @@ const findAssignmentTool: AssistantTool = {
   name: 'find_assignment',
   description:
     'Look up the student’s assignments from their class site (Kea Scholar): the instructions, points and rubric for the work this file is for. Use it when they ask for feedback “against the rubric” or “for my class” without attaching one. Search by words from the title or topic; leave the query empty to list recent and upcoming graded work.',
-  input_schema: { type: 'object', properties: { query: { type: 'string' }, course: { type: 'string', description: 'Course code to narrow it, e.g. "ENG1010"' } } },
+  input_schema: { type: 'object', properties: { query: { type: 'string' }, course: { type: 'string', description: 'Course code to narrow it, e.g. "ENG101"' } } },
   async run({ query, course }) {
     const day = (d: number) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
     let items: Awaited<ReturnType<typeof api.scholar.items>> = [];
@@ -335,7 +335,7 @@ const classTools: AssistantTool[] = [
     name: 'class_search',
     description:
       'Search everything Kea keeps on the student’s classes: assignments on their calendar (with Kea’s step-by-step guides), the class site’s documents (instructions, rubrics, announcements, syllabi), files Kea downloaded (handouts, platform pages), and earlier lookups. Use it first whenever the student asks about class work (“find the Lab 9 assignment”, “what does the essay rubric want”). Returns refs to read with class_read.',
-    input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Words to find, e.g. "lab 9 buffers procedure"' }, course: { type: 'string', description: 'Course code to narrow it, e.g. "CHE1011"' } }, required: ['query'] },
+    input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Words to find, e.g. "lab 9 buffers procedure"' }, course: { type: 'string', description: 'Course code to narrow it, e.g. "CHEM101"' } }, required: ['query'] },
     async run({ query, course }) {
       const hits = await api.scholar.classSearch(String(query || ''), String(course || '')).catch(() => null);
       if (!hits) throw new Error(noScholar);
@@ -360,7 +360,7 @@ const classTools: AssistantTool[] = [
       type: 'object',
       properties: {
         question: { type: 'string', description: 'Exactly what to find, e.g. "The full procedure for Lab 9: Using Buffers on Science Interactive (Experimentation tab), every step with amounts"' },
-        course: { type: 'string', description: 'Course code, e.g. "CHE1011"' },
+        course: { type: 'string', description: 'Course code, e.g. "CHEM101"' },
         context: { type: 'string', description: 'What class_search/class_read already found that helps (links, the assignment’s name and where it lives)' }
       },
       required: ['question']

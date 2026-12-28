@@ -15,7 +15,7 @@ import { SupporterBadge } from '../../../src/core/packs/api/HubAccount';
 import { ThisComputer } from './ThisComputer';
 
 const ROLE: Record<Role, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member' };
-/** Someone's roles in a few words: "Lifeguard lead, Member", or the fixed role on a KeaS 0.5 Hub. */
+/** Someone's roles in a few words: "Shift lead, Member", or the fixed role on a KeaS 0.5 Hub. */
 export const rolesText = (m: { role: Role; roles?: { name: string }[] }) => (m.roles?.length ? m.roles.map((r) => r.name).join(', ') : ROLE[m.role]);
 
 // ---------- people ----------
@@ -535,7 +535,7 @@ function Positions({ org, s }: { org: Org; s: Structure }) {
           </label>
           <input
             className="input sm"
-            placeholder="Tags (lifeguard, front desk…)"
+            placeholder="Tags (cashier, front desk…)"
             title="Words the labor rules match, for example lifeguard for the federal age limit"
             defaultValue={p.tags.join(', ')}
             onBlur={(e) => act(`/v1/orgs/${org.id}/positions/${p.id}`, { tags: e.target.value.split(',').map((t) => t.trim()).filter(Boolean) })}
@@ -546,7 +546,7 @@ function Positions({ org, s }: { org: Org; s: Structure }) {
         </div>
       ))}
       <div className="wk-form-row">
-        <input className="input sm" placeholder="New position, for example Lifeguard" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input sm" placeholder="New position, for example Cashier" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn sm" disabled={!name.trim()} onClick={async () => (await act(`/v1/orgs/${org.id}/positions`, { name, tags: [name.toLowerCase()] }, 'Added.')) && setName('')}>
           <Plus size={14} /> Add
         </button>
@@ -825,7 +825,7 @@ function Policies({ org }: { org: Org }) {
         </div>
       ))}
       <div className="wk-form-row">
-        <input className="input sm" placeholder="Title, for example Pool rules 2027" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input sm" placeholder="Title, for example Staff handbook 2027" value={title} onChange={(e) => setTitle(e.target.value)} />
         <input className="input sm" placeholder="Link (https://…), optional" value={url} onChange={(e) => setUrl(e.target.value)} />
         <input className="input sm wk-auto" type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Read by" />
       </div>

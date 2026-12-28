@@ -128,7 +128,7 @@ const timeAgo = (at: string) => {
 // ---------- Kinds of item ----------
 // (Their names, and what each offers, are in itemRules.ts, shared with the phone.)
 const TEST = new Set(['exam', 'final_exam', 'midterm', 'lab_practical', 'quiz', 'pre_lab_quiz']);
-/** A short room for tight spaces: "PPSC Rampart Range Campus, E112" → "E112". */
+/** A short room for tight spaces: "North Campus, E112" → "E112". */
 const shortRoom = (loc: string) => (loc === 'Online' ? 'Online' : loc.split(',').pop()!.trim());
 
 // ---------- The screen ----------

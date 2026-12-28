@@ -11,7 +11,7 @@ export const rowToCostCenter = (r) => ({ id: r.id, code: r.code, name: r.name, g
 
 export const validEin = (v) => /^\d{2}-?\d{7}$/.test(v);
 
-/** Departments as a tree, each with its path ("Aquatics / Lessons / Weekend"). */
+/** Departments as a tree, each with its path ("Operations / Kitchen / Weekend"). */
 export function deptTree(depts) {
   const byId = new Map(depts.map((d) => [d.id, { ...d, children: [] }]));
   const roots = [];

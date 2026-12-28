@@ -344,7 +344,7 @@ function TeachBox() {
             {needOrg && (
               <label>
                 <span>Your school or organization</span>
-                <input value={organization} onChange={(e) => setOrganization(e.target.value)} maxLength={120} placeholder="For example: Pikes Peak State College" />
+                <input value={organization} onChange={(e) => setOrganization(e.target.value)} maxLength={120} placeholder="For example: Lakeside Community College" />
               </label>
             )}
             <div className="acct-actions">

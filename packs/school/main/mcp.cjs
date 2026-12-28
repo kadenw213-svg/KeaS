@@ -31,7 +31,7 @@ const TOOLS = [
   },
   {
     name: 'd2l_download',
-    description: "Save a file from the class site (a syllabus PDF, a handout, a .docx) into this workspace, under data/downloads/. 'path' is relative to data/downloads, e.g. 'BIO1112/syllabus.pdf'. Returns where it was saved; for a PDF, .docx or .pptx (lecture slides) also the path of its extracted text (read that, never the file itself) and images of any pages that have no text.",
+    description: "Save a file from the class site (a syllabus PDF, a handout, a .docx) into this workspace, under data/downloads/. 'path' is relative to data/downloads, e.g. 'BIO101/syllabus.pdf'. Returns where it was saved; for a PDF, .docx or .pptx (lecture slides) also the path of its extracted text (read that, never the file itself) and images of any pages that have no text.",
     inputSchema: { type: 'object', properties: { url: { type: 'string' }, path: { type: 'string' } }, required: ['url', 'path'] }
   },
   {
@@ -41,7 +41,7 @@ const TOOLS = [
   },
   {
     name: 'kea_progress',
-    description: 'Tell the user, in one short plain sentence, what the scan is doing now (shown quietly in Kea), e.g. "Reading BIO1112\'s Week 9 module".',
+    description: 'Tell the user, in one short plain sentence, what the scan is doing now (shown quietly in Kea), e.g. "Reading BIO101\'s Week 9 module".',
     inputSchema: { type: 'object', properties: { message: { type: 'string', maxLength: 200 }, percent: { type: 'number', minimum: 0, maximum: 100, description: 'Roughly how far through the whole task you are (fills the progress bar), e.g. 40 after 2 of 5 modules.' } }, required: ['message'] }
   },
   {
