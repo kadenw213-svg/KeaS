@@ -56,8 +56,8 @@ KNOWN_PREFERENCES: dict[str, PreferenceSpec] = {
         "Whether Google Meet links are auto-attached to created events.",
     ),
     "timezone": PreferenceSpec(
-        "timezone", PreferenceCategory.TIMING, "America/Denver",
-        "IANA timezone used to localize all dates/times.",
+        "timezone", PreferenceCategory.TIMING, None,
+        "IANA timezone named on rendered events. Not set: this computer's own zone.",
     ),
     "default_due_time": PreferenceSpec(
         "default_due_time", PreferenceCategory.TIMING, "23:59",

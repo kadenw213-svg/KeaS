@@ -19,6 +19,13 @@ def _data_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("KEA_ENGINE_DATA_DIR", str(tmp_path))
 
 
+@pytest.fixture(autouse=True)
+def _pc_zone(monkeypatch):
+    """The tests' computer is in Mountain time, whatever the one running them is set to: Kea names the computer's own
+    zone in KEA_TZ, and the engine has no zone of its own to fall back on."""
+    monkeypatch.setenv("KEA_TZ", "America/Denver")
+
+
 @pytest.fixture()
 def session():
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})

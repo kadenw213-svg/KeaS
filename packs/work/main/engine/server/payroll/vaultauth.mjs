@@ -15,7 +15,7 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { hashLocalPassword, checkLocalPassword } from '../lib/vault.mjs';
 import { byName } from '../db.mjs';
 import { HubUnreachable, HubRefused, ISSUER, KEY_CHANGED, keyFingerprint } from './hub.mjs';
-import { addDays, weekStartOf } from '../lib/time.mjs';
+import { addDays, weekStartOf, pcZone } from '../lib/time.mjs';
 
 /** Where wrong-try counts live: in memory (tests), or a table (the vault: survives restarts). */
 export function memoryLimitStore() {
@@ -187,7 +187,7 @@ export function registerVaultAuth(c) {
     const email = V.str(a.email, 'email', { min: 3, max: 200 }).trim().toLowerCase();
     const name = V.str(a.name, 'name', { min: 1, max: 120 });
     const state = V.str(o.state, 'state', { min: 2, max: 2 }).toUpperCase();
-    const tz = V.str(o.tz ?? 'America/Denver', 'tz', { min: 3, max: 60 });
+    const tz = V.str(o.tz ?? pcZone(), 'tz', { min: 3, max: 60 });
     try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { bad('unknown time zone'); }
     const mode = V.enum(s.mode ?? 'hub', 'signIn.mode', ['hub', 'local']);
     if (mode === 'hub' && c.serverIssuer?.()) throw new HttpError(410, VIA_APP);
@@ -266,7 +266,7 @@ export function registerVaultAuth(c) {
       if (vault.initialized()) throw new HttpError(409, 'This vault is already set up.');
       const pass = V.str(passphrase, 'passphrase', { min: 12, max: 500 });
       const state = V.str(org.state, 'state', { min: 2, max: 2 }).toUpperCase();
-      const tz = V.str(org.tz ?? 'America/Denver', 'tz', { min: 3, max: 60 });
+      const tz = V.str(org.tz ?? pcZone(), 'tz', { min: 3, max: 60 });
       try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { bad('unknown time zone'); }
       const iss = c.serverIssuer?.() || null;
       const own = c.hubTrustKeys?.();

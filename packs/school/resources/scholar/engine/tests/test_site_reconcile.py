@@ -151,3 +151,16 @@ def test_due_time_and_points_are_compared_and_fixed(data):
     essay = next(i for i in _items() if i.title == "Essay 2: Evolution")
     assert essay.due_time == time(23, 59) and essay.points == 50
     assert _reconcile()["details"] == []
+
+
+def test_due_times_land_on_this_computers_clock_not_a_built_in_zone(data, monkeypatch):
+    # A student in Eastern time: the site keeps 11:59 PM on Dec 1 as 04:59 UTC on Dec 2, and 1:00 AM on Dec 4 as 06:00
+    # UTC. The engine once read every due time in Mountain time: 9:59 PM, and the second one a day early.
+    monkeypatch.setenv("KEA_TZ", "America/New_York")
+    _precheck(data, quizzes=[{"QuizId": 21, "Name": "Quiz 7", "DueDate": "2026-12-02T04:59:00.000Z"},
+                             {"QuizId": 22, "Name": "Quiz 8", "DueDate": "2026-12-04T06:00:00.000Z"}])
+    added = {a["title"]: (a["date"], a["due_time"]) for a in _reconcile("--add-missing")["added"]}
+    assert added == {"Quiz 7": ("2026-12-01", "23:59"), "Quiz 8": ("2026-12-04", "01:00")}
+    items = {i.title: i for i in _items()}
+    assert items["Quiz 7"].date == date(2026, 12, 1) and items["Quiz 7"].due_time == time(23, 59)
+    assert items["Quiz 8"].date == date(2026, 12, 4) and items["Quiz 8"].due_time == time(1, 0)

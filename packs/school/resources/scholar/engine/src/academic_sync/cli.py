@@ -35,7 +35,7 @@ from academic_sync.chapter_topics import (
     canonicalize_chapter_label,
     split_chapter_segments,
 )
-from academic_sync.config import REPO_ROOT, get_config
+from academic_sync.config import REPO_ROOT, get_config, zone_name
 from academic_sync.db import repository
 from academic_sync.db.migrations import run_migrations
 from academic_sync.db.session import get_engine, session_scope
@@ -776,14 +776,11 @@ def coverage_cmd(
 # so anything missing from the first scan stayed missing forever (CHE1011's Practice Final, OA #6 quiz, Exam Work).
 
 def _class_zone(name: str | None = None):
-    """The configured time zone (config `timezone`, America/Denver by default), or None for this computer's own zone
-    when none is set or it can't be found. (Windows Pythons have no tz database unless `tzdata` is installed, so
-    dateutil's bundled one is the fallback.)"""
+    """The time zone due dates are read in: this computer's own, by the name Kea gives it (config.zone_name), or None
+    for "whatever this computer's clock is set to" when there is no name or it can't be found. (Windows Pythons have
+    no tz database unless `tzdata` is installed, so dateutil's bundled one is the fallback.)"""
     if name is None:
-        try:
-            name = get_config().timezone
-        except Exception:
-            name = None
+        name = zone_name()
     if not name:
         return None
     try:
@@ -800,8 +797,8 @@ def _class_zone(name: str | None = None):
 
 
 def _local_day(value, zone=None):
-    """A D2L date-time (UTC, "...Z") as the day it falls on in the class's time zone, not the computer's: a 11:59 PM
-    Mountain due date is the next day in UTC, and a laptop set to another zone must not move it."""
+    """A D2L date-time (UTC, "...Z") as the day it falls on by the student's own clock, not UTC's: a due date of
+    11:59 PM is already the next day in UTC anywhere west of Greenwich."""
     if not value:
         return None
     try:
@@ -817,7 +814,7 @@ def _local_day(value, zone=None):
 
 
 def _local_at(value, zone=None):
-    """A D2L date-time (UTC) as a time in the class's time zone (see _local_day), or None."""
+    """A D2L date-time (UTC) as a time by the student's own clock (see _local_day), or None."""
     if not value:
         return None
     try:
@@ -2605,7 +2602,9 @@ def render_cmd(
                 session, "target_calendar_id", default=config.calendar.target_calendar_id
             )
         )
-        timezone = str(repository.get_preference(session, "timezone", default=config.timezone))
+        # A zone saved as a preference, else this computer's own; None when it has no name here (the times are
+        # still this computer's wall-clock times, which is how Kea reads them).
+        timezone = repository.get_preference(session, "timezone", default=None) or zone_name()
 
         is_physical_meeting = item.item_type.is_fixed_time_meeting and item.due_time is None
         if location and not is_physical_meeting:

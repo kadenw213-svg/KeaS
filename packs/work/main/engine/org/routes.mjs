@@ -15,7 +15,7 @@ import {
   needOf, needTotal, autofill, sheetsExport, longExport, certStage, addMonths, sortTodo, fmtRange, DAY_NAMES, daysUntil,
 } from './logic.mjs';
 import { mergeRules, checkAssignment } from '../server/lib/rules.mjs';
-import { addDays, localDate, zonedToUtc, ageOn, dayNum, weekStartOf } from '../server/lib/time.mjs';
+import { addDays, localDate, zonedToUtc, ageOn, dayNum, weekStartOf, pcZone } from '../server/lib/time.mjs';
 import { ORG_DEFAULTS, TODO_KINDS } from './core.mjs';
 import { LEGACY_ROLES, effective, outranks, legacyRole, can as canDo, reach } from './roles.mjs';
 
@@ -105,7 +105,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     if (!pol.allowed) forbidden(pol.message || 'You can’t make an organization on this server.');
     const name = V.name(body.name, 'Name', { min: 2, max: 120 });
     const kind = V.enum(body.kind ?? 'private', 'Kind', KINDS);
-    const tz = validTz(V.str(body.tz ?? 'America/Denver', 'Time zone', { min: 3, max: 60 }));
+    const tz = validTz(V.str(body.tz ?? pcZone(), 'Time zone', { min: 3, max: 60 }));
     const state = body.state == null ? null : V.str(body.state, 'State', { min: 2, max: 10 }).toUpperCase();
     const ws = V.int(body.workweekStart ?? 0, 'Week start', { min: 0, max: 6 });
     if (h.get("SELECT COUNT(*) AS n FROM orgs WHERE created_by = ? AND status = 'pending'", me.id).n >= 3) bad('You already have three organizations waiting for approval.');

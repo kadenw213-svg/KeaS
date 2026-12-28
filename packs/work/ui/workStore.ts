@@ -168,7 +168,7 @@ export function nextMonthRange() {
   return { start: isoDate(s), end: isoDate(e) };
 }
 /** The machine's time zone, for a new org. */
-export const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Denver';
+export const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /** Hours in a block. */
 export function blockHours(b: { start: string; end: string }) {
   const s = Number(b.start.slice(0, 2)) * 60 + Number(b.start.slice(3, 5));

@@ -63,7 +63,8 @@ class LoggingConfig(BaseModel):
 
 
 class AppConfig(BaseModel):
-    timezone: str = "America/Denver"
+    # Empty: this computer's own zone (zone_name below). A name here is for a config file that fixes one.
+    timezone: str = ""
     calendar: CalendarConfig = Field(default_factory=CalendarConfig)
     deadlines: DeadlinesConfig = Field(default_factory=DeadlinesConfig)
     administrative_dates: AdministrativeDatesConfig = Field(
@@ -109,6 +110,17 @@ def get_config() -> AppConfig:
     config_path = Path(settings.academic_sync_config_path or DEFAULT_CONFIG_PATH)
     raw = _load_yaml(config_path)
     return AppConfig.model_validate(raw)
+
+
+def zone_name() -> str | None:
+    """The IANA name of the time zone dates and times are read in: one a config file fixes, else this computer's own
+    as Kea names it (KEA_TZ, from the app's clock), else None, which means "whatever this computer's clock is set to".
+    Never a built-in place: a due time read in somebody else's zone lands at the wrong hour, or on the wrong day."""
+    try:
+        name = (get_config().timezone or "").strip()
+    except Exception:
+        name = ""
+    return name or (os.environ.get("KEA_TZ") or "").strip() or None
 
 
 def get_db_path() -> Path:

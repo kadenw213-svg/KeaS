@@ -2,7 +2,8 @@
 # User-specific overrides belong in preferences (see `academic-sync prefs`),
 # not here -- this file is engineering defaults, checked into git.
 
-timezone: "America/Denver"
+# No time zone here: dates and times are read in this computer's own zone, which Kea names in KEA_TZ.
+# (`timezone: "Europe/London"` would fix one for every computer; see config.zone_name.)
 
 calendar:
   # "primary" targets the account's main calendar. Any other value must be

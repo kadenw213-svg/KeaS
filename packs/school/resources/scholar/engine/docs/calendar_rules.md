@@ -8,7 +8,7 @@ update both the code and this doc together.
 
 | Setting | Default | Preference key |
 |---|---|---|
-| Timezone | `America/Denver` | `timezone` |
+| Timezone | this computer's own (Kea names it in `KEA_TZ`) | `timezone` |
 | Target calendar | primary calendar | `target_calendar_id` |
 | Event color | colorId `10` (dark green / Basil) | `calendar_color_id` |
 | Default reminders | off | `default_reminders_enabled` |

@@ -77,6 +77,11 @@ async function setupEngine(home, onLine) {
   return true;
 }
 
+/** "America/Chicago": the zone this computer's clock is set to ('' if it can't be named). */
+function pcZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+}
+
 /** The environment class scans and the engine run with: minimalEnv, plus uv on the PATH and the engine's settings. */
 function engineEnv(uv) {
   const p = profiles.paths();
@@ -92,6 +97,9 @@ function engineEnv(uv) {
     UV_PROJECT: p.workspace,
     // The class site's name in what the engine writes ("From Canvas (…)", the "Canvas" link label).
     KEA_SITE_NAME: require('./browser.cjs').platformOf() === 'canvas' ? 'Canvas' : 'D2L',
+    // This computer's time zone by name: the engine reads the class site's due times (kept in UTC) in it, so they
+    // land at the hour and on the day the student's own clock shows. Without it the engine once used one fixed zone.
+    KEA_TZ: pcZone(),
     PYTHONIOENCODING: 'utf-8',
     PYTHONUTF8: '1'
   };

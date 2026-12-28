@@ -1,5 +1,12 @@
 // Small timezone helpers (no deps). All stored times are UTC ISO strings;
-// "local" means the org's IANA time zone (demo: America/Denver).
+// "local" means the org's IANA time zone.
+/**
+ * The zone this computer's clock is set to ("America/Chicago"). An organization made without one gets it: the
+ * organization is made on its owner's PC, so this is where they are. Never a built-in place.
+ */
+export function pcZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+}
 const DAY = 86400000;
 const fmtCache = new Map();
 function fmt(tz) {

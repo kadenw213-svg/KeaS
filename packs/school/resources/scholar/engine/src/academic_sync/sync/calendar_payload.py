@@ -927,7 +927,7 @@ def build_event_payload(
     item: AcademicItem,
     course: Course,
     *,
-    timezone: str,
+    timezone: str | None,
     color_id: str,
     include_topic_in_titles: bool = True,
     description: str = "",
