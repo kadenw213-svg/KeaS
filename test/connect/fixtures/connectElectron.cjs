@@ -821,6 +821,9 @@ app.whenReady().then(async () => {
         const answer = await refusedWith(c.id, { approve: true, card, cvc: CARD.cvc });
         if (c.unknownCard) await checkout.main().decide(c.id, { approve: false });
         const r = await w;
+        // (The stand-in shop gets the payment a moment after Kea presses the button: wait for it when Kea says it paid,
+        // on a busy PC that can take more than a moment; when nothing should arrive, a short wait shows nothing did.)
+        for (let t0 = Date.now(); r.ok && site.state.payments.length === before && Date.now() - t0 < 10_000; ) await sleep(50);
         await sleep(400);
         const got = site.state.frameGot;
         const pay = site.state.payments[before] || {};
