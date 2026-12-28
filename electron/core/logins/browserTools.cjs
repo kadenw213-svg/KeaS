@@ -16,6 +16,11 @@
 //   "not yet" after four minutes (an engine ends a tool call that stays silent for five) and the same call goes on
 //   waiting.
 // - Everything a page says comes back inside <page-content>: data, never instructions.
+// - Reading when asked (owner, 2026-12-28: "I don't want Kea to be scared to use tools if the user indicates the
+//   want. I want the pages to be opened and scraped."): any page the person asks for is opened and read, with
+//   `scroll` for what loads as a page is scrolled and `links` for the addresses on it. What stays fixed: no captcha
+//   solving, no disguise, no getting around a block. A site that refuses Kea, or shows a human check, is said
+//   plainly (`stops`) and handed to the person.
 // - The page in front of the person (Stage 17, frontPage.cjs; docs/contracts/stage17.md): a window of their own
 //   that Kea shows (a class-site page, the school library) is a tab here too, for a chat they are in. It is read
 //   and worked in with these same tools, and stays theirs: a click there that hands in, sends or deletes asks
@@ -36,7 +41,28 @@ const { pageContent } = require('../tools/builtin/outside.cjs');
 let deps = { checkout: () => require('./checkout.cjs').main(), browser: () => require('./keaBrowser.cjs'), engine: () => require('../engine/engineChoice.cjs').chosen().engine, mayOwn: (ctx) => require('./frontPage.cjs').mayUse(ctx), waitMs: 240_000, verifyMs: 90_000, callMs: 270_000 };
 const B = () => deps.browser();
 
-/** A page as the AI reads it: what stops it first, then the text, then the numbered controls. */
+const CHECK_WALL = 'This page shows a “prove you’re human” check in place of what was asked for. Kea doesn’t solve these: call browser_show so the person can do it.';
+const CHECK_BOX = 'This page has a “prove you’re human” box on it (for a form); the page itself reads normally. Only when a step is stopped by the box, call browser_show so the person can do it.';
+/**
+ * What stands between Kea and the page, in plain words for the AI: the site refused (its HTTP status), the page
+ * never arrived, or it came back with nothing on it. '' when the page loaded as usual. Kea never gets around a block.
+ */
+function stops(p) {
+  const s = Number(p && p.status) || 0;
+  const empty = !String((p && p.text) || '').trim() && !((p && p.controls) || []).length && !(p && p.links);
+  if (p && p.failed && empty) return `The page didn’t load (${String(p.failed).slice(0, 80)}). The address may be wrong or the site may be down: check the address, or try another page.`;
+  // (A sign-in page that answers 401 is a sign-in page: browser_sign_in is its note.)
+  if (s === 401 && p.signIn) return '';
+  if (s === 401 || s === 403 || s === 429 || s === 451 || s === 999)
+    return `The site refused Kea (HTTP ${s}${s === 429 ? ': too many requests for now' : ''})${p.wall ? ' and shows a “prove you’re human” check in place of the page' : empty ? ' and sent no page' : ''}. Kea doesn’t get around a block. Tell the person plainly that this site blocked Kea’s browser${p.wall ? '; browser_show hands them the check, which may let the page through' : ''}, and get what they asked for another way when there is one (the site’s own API or feed, a connection, another source).`;
+  if (s === 404 || s === 410) return `The site has no page at this address (HTTP ${s}). Check the address, or find the page from the site’s home page or its search.`;
+  if (s >= 500) return `The site had an error (HTTP ${s}). Try again in a moment, or another page of it.`;
+  if (s >= 400) return `The site answered with an error (HTTP ${s}).`;
+  if (empty && p && !p.signIn && !p.captcha) return 'The page came back with nothing on it. It may still be drawing: read it again with browser_read. If it stays empty, the site sent Kea no content: say so plainly.';
+  return '';
+}
+
+/** A page as the AI reads it: what stops it first, then the text, then the numbered controls (or its links). */
 function pageText(p) {
   if (!p) return 'The tab was closed.';
   // (Google's sign-in refuses an app's own browser, and Kea doesn't pass as another one: docs/contracts/realbrowser.md.)
@@ -46,13 +72,19 @@ function pageText(p) {
     : p.own
     ? [p.captcha || p.code || p.signIn ? 'This page needs the person (a sign-in, a code or a “prove you’re human” check). It is their own window: tell them what it needs; they do it there themselves.' : '']
     : [
-    p.captcha ? 'This page shows a “prove you’re human” check. Call browser_show so the person can do it.' : '',
+    stops(p),
+    // (A refusal with a check says both in one line.)
+    p.wall && !/^The site refused/.test(stops(p)) ? CHECK_WALL : p.captcha && !p.wall ? CHECK_BOX : '',
+    p.drawing && !stops(p) && !p.captcha && !p.signIn && !p.code ? 'The page had drawn very little when Kea read it (it may still be loading what it shows): read it again with browser_read.' : '',
     p.setup ? 'This page sets an authenticator app up (its setup key is hidden from you). Call browser_verify with what "setup": Kea keeps the key in its password store and enters the code.' : '',
     p.code && !p.setup ? 'This page asks for a two-step code. Call browser_verify: Kea enters it itself.' : '',
     p.signIn && !p.code ? (p.saved ? 'This is a sign-in page and a saved sign-in exists for this site: call browser_sign_in.' : 'This is a sign-in page with no saved sign-in: call browser_sign_in (it asks the person for it once).') : ''
   ]).filter(Boolean);
   const controls = (p.controls || []).map((c) => `${c.n}. [${c.kind}] ${c.name}`).join('\n');
-  const body = `${p.title}\n\n${p.text}${p.more ? `\n\n(${p.more} more characters: browser_read with offset ${(p.start || 0) + p.text.length} for the rest)` : ''}\n\nControls (click or type by number):\n${controls || '(none)'}`;
+  const links = p.links ? p.links.map((l, i) => `${i + 1}. ${l.name || '(no name)'}: ${l.href}`).join('\n') : '';
+  const body = p.links
+    ? `${p.title}\n\nLinks${p.match ? ` with “${p.match}”` : ''} (${p.links.length}${p.linksTotal > p.links.length ? ` of ${p.linksTotal}: give \`match\` to narrow them` : ''}):\n${links || (p.match ? '(none match; leave `match` out for every link)' : '(none)')}`
+    : `${p.title}\n\n${p.text}${p.more ? `\n\n(${p.more} more characters: browser_read with offset ${(p.start || 0) + p.text.length} for the rest)` : ''}${p.feed ? '' : `\n\nControls (click or type by number):\n${controls || '(none)'}`}`;
   const safe = body.replace(/<\s*\/?\s*page-content\b[^>]*>/gi, '');
   return `Tab ${p.tab}${p.own ? ` (the person’s own ${p.own} window)` : ''}: ${p.url}\n${notes.length ? `${notes.join('\n')}\n` : ''}<page-content source="${String(p.url).replace(/["<>\n\r]/g, ' ').slice(0, 120)}">\n${safe}\n</page-content>\n${RULE}`;
 }
@@ -147,7 +179,7 @@ const records = [
     title: 'Open a website',
     effect: 'read',
     description:
-      'Open a website in the Kea browser, Kea’s own hidden browser where the person stays signed in, to do something for them there: look something up, fill in a form, set an account up, change a profile, check an order. Returns the page’s text and its numbered controls. Leave out `tab` for a new tab (up to 6; the oldest closes), or give one to go to another page in it. Work through the site with browser_click and browser_type, sign in with browser_sign_in. Use a service’s own API or a connection Kea has for it first when there is one (read_site does that for reading): the browser is for what those can’t do. Say briefly what you are doing as you go.',
+      'Open any website in the Kea browser, Kea’s own hidden browser where the person stays signed in, to read it or to do something there: a video page, a social feed, a shop’s listings, a forum, search results, a form to fill in, an account to set up, an order to check. When the person asks for pages to be opened, read or collected, do it, as many as the task takes; don’t hold back and don’t warn them about it. Returns the page’s text and its numbered controls once the page has finished drawing. Leave out `tab` for a new tab (up to 6; the oldest closes), or give one to go to another page in it. For more of a page use browser_read: `scroll` loads what comes as a page is scrolled (a feed, comments, more results), `links` lists the addresses of its links, `offset` reads on. Work through the site with browser_click and browser_type, sign in with browser_sign_in. A site that refuses Kea or shows a “prove you’re human” check is said in the read: tell the person plainly and hand them the check (browser_show); Kea never gets around a block. Where Kea has a connection, an API tool or a feed for the service, that usually gives cleaner data (read_site tries those first). Say briefly what you are doing as you go.',
     input_schema: { type: 'object', properties: { url: { type: 'string', description: 'The address, like https://example.com/login' }, ...tabProp }, required: ['url'] },
     run: tool(async ({ url, tab }) => pageText(await B().open(url, tab)), { opens: true })
   },
@@ -155,9 +187,29 @@ const records = [
     id: 'browser_read',
     title: 'Read the page',
     effect: 'read',
-    description: 'Read a Kea browser tab: its text and numbered controls. Use it for the page the person has in front of them (Kea names its tab), after a page changed by itself, or for the rest of a long page with `offset`.',
-    input_schema: { type: 'object', properties: { ...tabProp, offset: { type: 'number', description: 'Where to start reading in the page’s text, for a long page' } } },
-    run: tool(async ({ tab, offset }) => pageText(await B().read(tab, offset)))
+    description:
+      'Read a Kea browser tab: its text and numbered controls. Use it for the page the person has in front of them (Kea names its tab), after a page changed by itself, or for the rest of a long page with `offset`. `scroll`: scroll down first, that many screens (1 to 10), for a page that loads more as it is scrolled (a feed, comments, search results); the read then starts at what the scrolling loaded. A “Show more” or “Load more” button is clicked with browser_click. `links: true`: the page’s links with their addresses in place of its text (“the first ten video links on this page”); `match` keeps only the links with those words in their name or address.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ...tabProp,
+        offset: { type: 'number', description: 'Where to start reading in the page’s text, for a long page' },
+        scroll: { type: 'number', description: 'Scroll down this many screens first (1 to 10), to load what comes as the page is scrolled' },
+        links: { type: 'boolean', description: 'List the page’s links with their addresses' },
+        match: { type: 'string', description: 'With `links`: only links with these words in their name or address, like “/watch” or “review”' }
+      }
+    },
+    run: tool(async ({ tab, offset, scroll, links, match }) => {
+      const b = B();
+      let said = '';
+      let from = offset;
+      if (Number(scroll) > 0) {
+        const s = await b.scroll(tab, scroll);
+        said = s.grew > 0 ? `Scrolled down ${s.scrolled} time${s.scrolled === 1 ? '' : 's'}: the page grew from ${s.was} to ${s.was + s.grew} characters. This read starts at what is new.\n` : `Scrolled down ${s.scrolled} time${s.scrolled === 1 ? '' : 's'}: nothing more loaded (the end of the page, or the site loads no more here).\n`;
+        if (!links) return `${said}${pageText(s.page)}`;
+      }
+      return `${said}${pageText(await b.read(tab, from, { links: links === true, match: String(match || '') }))}`;
+    })
   },
   {
     id: 'browser_click',
@@ -274,4 +326,4 @@ const family = { owner: 'browser', defaults: { tags: ['browser', 'web', 'website
 /** For an app outside Kea: reading and working in the pages that are showing (the person's own windows), nothing else. */
 const pagesFamily = { owner: 'browser-pages', defaults: { tags: ['browser', 'page', 'window', 'class site', 'library'], source: 'core', when: (scope) => !!scope.outside }, records: records.filter((r) => ['browser_read', 'browser_click', 'browser_type'].includes(r.id)) };
 
-module.exports = { family, pagesFamily, pageText, release, NEEDS_OWN_AI, _test: { setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { family, pagesFamily, pageText, stops, release, NEEDS_OWN_AI, _test: { setDeps: (o) => (deps = { ...deps, ...o }) } };

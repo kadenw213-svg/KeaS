@@ -100,13 +100,17 @@ function call(w, js, ms) {
 }
 
 const PROBE = '(() => { const b = document.body; return [b ? b.textContent.length : 0, document.getElementsByTagName("*").length, document.readyState]; })()';
+// (For `quiet`: the text a person would see, and how many requests have finished, so a page still fetching what it
+// shows counts as changing.)
+const PROBE_QUIET = '(() => { const b = document.body; let n = 0; try { n = performance.getEntriesByType("resource").length; } catch {} return [b ? (b.innerText || "").length : 0, document.getElementsByTagName("*").length, document.readyState, n]; })()';
+const QUIET_THIN = 400; // a page that shows less text than this while it has a lot of elements is still drawing
 
 /**
  * Load `url` in the window: wait for its HTML to be ready (or the navigation cap), then until its content stops
  * changing for about 0.5 s (capped). Returns { status, url, ms, settled }. Throws FrozenError when the page stops
  * answering, ClosedError when the window is closed. `onReady(w)` runs once the HTML is ready (e.g. hiding banners).
  */
-async function load(w, url, lim, { onReady } = {}) {
+async function load(w, url, lim, { onReady, quiet = false, capMs } = {}) {
   if (isGone(w)) throw new ClosedError();
   const g = watch(w);
   const wc = w.webContents;
@@ -145,7 +149,7 @@ async function load(w, url, lim, { onReady } = {}) {
   if (onReady) await onReady(w).catch((e) => {
     if (e?.frozen || e?.closed) throw e;
   });
-  const settled = await settle(w, lim, t0);
+  const settled = await settle(w, lim, t0, capMs ?? lim.settleMs, { quiet });
   return { status, url: safeUrl(w) || url, ms: Date.now() - t0, settled, outcome };
 }
 
@@ -154,25 +158,38 @@ async function load(w, url, lim, { onReady } = {}) {
  * apart (a short page gets a couple more checks, as before, for pages that draw after loading). While the page is still
  * loading, keep checking for up to 3 s, then stop waiting for it. Capped at `capMs` (default: the step's settle cap).
  * Returns whether it settled.
+ * `quiet` (the Kea browser, which reads what a page shows): the page counts as changing while requests are still
+ * finishing, it has to hold still for two checks in a row (about 1 s; four when requests never stop), and a page that
+ * shows almost no text while it has a lot of elements (an app that is still fetching what it shows: a video page, a feed) is waited on up to the cap.
  */
-async function settle(w, lim, t0 = Date.now(), capMs = lim.settleMs) {
+async function settle(w, lim, t0 = Date.now(), capMs = lim.settleMs, { quiet = false } = {}) {
   const wc = w.webContents;
   const until = Math.min(Date.now() + capMs, t0 + lim.pageMs);
   let last = '';
+  let same = 0;
+  let calm = 0;
+  let lastRequests = -1;
   for (let i = 0; Date.now() < until; i++) {
     let probe;
     try {
-      probe = await call(w, PROBE, lim.callMs);
+      probe = await call(w, quiet ? PROBE_QUIET : PROBE, lim.callMs);
     } catch (e) {
       // (A frame replaced by a navigation can't answer: not frozen, just not settled yet.)
       if (e?.frozen || e?.closed) throw e;
       probe = null;
     }
-    const [len, count, state] = probe || [0, 0, 'loading'];
-    const sig = probe ? `${len}:${count}` : `x${i}`;
+    const [len, count, state, requests = 0] = probe || [0, 0, 'loading'];
+    const dom = probe ? `${len}:${count}` : `x${i}`;
     const loading = state === 'loading' || (typeof wc.isLoadingMainFrame === 'function' && wc.isLoadingMainFrame());
-    if (sig === last && (len > 200 || i >= 2) && (!loading || Date.now() - t0 > 3000)) return true;
-    last = sig;
+    same = dom === last ? same + 1 : 0;
+    // (`calm`: no request finished since the last check either. A page that keeps sending requests for good, a
+    // counter or a poll, is settled once what it shows has held still for four checks.)
+    calm = same > 0 && requests === lastRequests ? calm + 1 : 0;
+    if (quiet) {
+      if ((calm >= 2 || same >= 4) && !(len < QUIET_THIN && count > 150) && (!loading || Date.now() - t0 > 3000)) return true;
+    } else if (same >= 1 && (len > 200 || i >= 2) && (!loading || Date.now() - t0 > 3000)) return true;
+    last = dom;
+    lastRequests = requests;
     await new Promise((r) => setTimeout(r, SETTLE_STEP));
   }
   return false;

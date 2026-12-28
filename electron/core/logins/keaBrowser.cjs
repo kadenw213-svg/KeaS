@@ -37,6 +37,13 @@ const MAX_TABS = 6;
 const allowLocal = () => process.env.KEA_BROWSER_ALLOW_LOCAL === '1';
 const TEXT_MAX = 12000;
 const CONTROLS_MAX = 120;
+const LINKS_MAX = 150;
+// A page that shows less text than this while it has a lot of elements has not drawn what it is for yet (`drawing`).
+const THIN_TEXT = 400;
+const FULL_MAX = 2_000_000;
+// How long a page is waited on until it holds still (pageGuard.settle, `quiet`): after it opens, and after a click.
+const OPEN_SETTLE_MS = 10_000;
+const ACT_SETTLE_MS = 5_000;
 
 // ---------- The page scripts (run in the page's main frame) ----------
 const VIS = `const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };`;
@@ -72,6 +79,16 @@ const CARD_FIND = `
     put('country', by(['country', 'country-name'], /country/));
     return out;
   };`;
+// A “prove you’re human” check, and whether it is what the page is (`wall`: the content is behind it) or a box on a
+// page that reads normally (a sign-up form's). A check that isn't showing stops nothing and is not one: the badge a
+// site keeps in a corner, a frame with no size, a check that only runs when a form is sent. (2026-12-28: an ordinary
+// forum page was called a check for the hidden frame it carries.) Needs `vis` and the page's `text`.
+const CHECK = `
+    const checkFrame = (x) => /recaptcha|hcaptcha|challenges\\.cloudflare\\.com|turnstile|arkoselabs|funcaptcha|captcha-delivery\\.com|px-captcha/.test(x.src || '') && !/[?&]size=invisible/.test(x.src || '');
+    const shows = (e) => { if (!vis(e) || e.closest('.grecaptcha-badge')) return false; const r = e.getBoundingClientRect(); return r.width >= 100 && r.height >= 40; };
+    const checkBox = [...document.querySelectorAll('iframe')].some((x) => checkFrame(x) && shows(x)) || [...document.querySelectorAll('.g-recaptcha, .h-captcha, .cf-turnstile, #px-captcha')].some((e) => !/^(BUTTON|INPUT)$/.test(e.tagName) && e.getAttribute('data-size') !== 'invisible' && shows(e));
+    const wall = /just a moment|attention required|verify you are human|are you a robot/.test((document.title || '').toLowerCase()) || !!document.querySelector('#challenge-form') || (checkBox && text.trim().length < 600);
+    const captcha = wall || checkBox;`;
 const PAGE = {
   /** The page as the AI sees it: its text and its numbered controls (the numbers click and type), and what stops it. */
   read: (offset = 0) => `(() => {
@@ -88,11 +105,61 @@ const PAGE = {
     const userBox = [...document.querySelectorAll('input[autocomplete=username], input[type=email], input[name=identifier], input[name*=login i]')].some(vis);
     const pw = [...document.querySelectorAll('input[type=password]')].some(vis) || (userBox && /sign.?in|log.?in|login/i.test((document.title || '') + ' ' + [...document.querySelectorAll('h1,h2,button')].map((e) => e.innerText).join(' ')));
     const code = [...document.querySelectorAll('input[autocomplete=one-time-code], input[name*=otp i], input[id*=otp i], input[name*=code i][inputmode=numeric]')].some(vis);
-    const f = [...document.querySelectorAll('iframe')].map((x) => x.src || '').join(' ');
-    const t = (document.title || '').toLowerCase();
-    const captcha = /just a moment|attention required|verify you are human|are you a robot/.test(t) || /recaptcha|hcaptcha|challenges\\.cloudflare\\.com|turnstile|arkoselabs|funcaptcha/.test(f) || !!document.querySelector('#challenge-form, .g-recaptcha, .h-captcha, .cf-turnstile');
-    return { start: ${Number(offset) || 0}, url: location.href, title: document.title, text: text.slice(${Number(offset) || 0}, ${Number(offset) || 0} + ${TEXT_MAX}), more: Math.max(0, text.length - ${Number(offset) || 0} - ${TEXT_MAX}), controls, signIn: pw, code, captcha };
+    ${CHECK}
+    return { start: ${Number(offset) || 0}, url: location.href, title: document.title, text: text.slice(${Number(offset) || 0}, ${Number(offset) || 0} + ${TEXT_MAX}), more: Math.max(0, text.length - ${Number(offset) || 0} - ${TEXT_MAX}), total: text.length, kind: document.contentType || '', drawing: text.trim().length < ${THIN_TEXT} && document.getElementsByTagName('*').length > 150, controls, signIn: pw, code, captcha, wall };
   })()`,
+  /** All of the page's text, as a read gives it (what a scroll or a click added is found by comparing two of these). */
+  text: () => `(() => (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, ${FULL_MAX}))()`,
+  /**
+   * The page's links with their addresses: every link that is showing, open shadow roots included, one line per
+   * address (the longest name it has on the page). `match`: only links whose name or address has these words in it.
+   * → { url, title, links: [{ name, href }], total }.
+   */
+  links: (match = '') => `(() => {
+    ${VIS}
+    const want = ${JSON.stringify(String(match || '').toLowerCase().trim())};
+    const all = [];
+    const walk = (root, depth) => {
+      for (const a of root.querySelectorAll('a[href]')) all.push(a);
+      if (depth < 4) for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot, depth + 1);
+    };
+    walk(document, 0);
+    const by = new Map();
+    for (const a of all) {
+      const href = String(a.href || '');
+      if (!/^https?:/i.test(href) || !vis(a)) continue;
+      const img = a.querySelector('img[alt]');
+      const name = (a.innerText || a.getAttribute('aria-label') || a.title || (img && img.alt) || '').replace(/\\s+/g, ' ').trim().slice(0, 140);
+      if (want && !href.toLowerCase().includes(want) && !name.toLowerCase().includes(want)) continue;
+      const had = by.get(href);
+      if (!had) by.set(href, { name, href });
+      else if (name.length > had.name.length) had.name = name;
+    }
+    const links = [...by.values()];
+    return { url: location.href, title: document.title, links: links.slice(0, ${LINKS_MAX}), total: links.length };
+  })()`,
+  /**
+   * Scroll to the end of what the page has loaded, so a page that loads more as it is scrolled loads more: the page
+   * itself, or the part of it that scrolls (a feed in a box of its own). → { ok, moved, height }.
+   */
+  scrollDown: () => `(() => {
+    ${VIS}
+    const page = document.scrollingElement || document.documentElement;
+    const room = (e) => e.scrollHeight - e.clientHeight;
+    let box = page;
+    if (room(page) < 40) {
+      const boxes = [...document.querySelectorAll('main, section, div, ul, [role=feed], [role=main]')].filter((e) => room(e) > 40 && /auto|scroll/.test(getComputedStyle(e).overflowY) && vis(e));
+      boxes.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth);
+      if (boxes[0]) box = boxes[0];
+    }
+    const from = box.scrollTop;
+    box.scrollTo(0, box.scrollHeight);
+    // (A page that waits for the wheel or a scroll event before it loads more hears one.)
+    (box === page ? window : box).dispatchEvent(new Event('scroll', { bubbles: true }));
+    return { ok: true, moved: box.scrollTop - from > 2, height: box.scrollHeight };
+  })()`,
+  /** The page's own text file, for a page that is one (a feed, an XML file): what the site sent, not the viewer's drawing of it. */
+  source: () => `fetch(location.href, { credentials: 'include' }).then((r) => r.text()).then((s) => s.slice(0, 3000000))`,
   /** The control numbered n in the last read, or one whose name matches the text. */
   find: (target) => `
     ${VIS} ${NAME}
@@ -199,7 +266,7 @@ const PAGE = {
     const first = (sel) => [...document.querySelectorAll(sel)].filter(vis)[0] || null;
     let el = null;
     if (what === 'code') el = first('input[autocomplete=one-time-code], input[name*=otp i], input[id*=otp i], input[name*=code i], input[id*=code i]');
-    else if (what === 'captcha') el = first('#challenge-form, .g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*=recaptcha], iframe[src*=hcaptcha], iframe[src*=turnstile], iframe[src*=arkoselabs], [data-captcha], [class*=captcha i], [id*=captcha i]');
+    else if (what === 'captcha') el = first('#challenge-form, .g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*=recaptcha], iframe[src*=hcaptcha], iframe[src*=turnstile], iframe[src*=arkoselabs], iframe[src*=captcha-delivery], [data-captcha], [class*=captcha i], [id*=captcha i]');
     else if (what === 'signin') { const pw = first('input[type=password]') || first('input[type=email], input[autocomplete=username]'); el = pw ? (pw.form || pw.closest('form') || pw) : null; }
     else if (what === 'consent') el = ${CONTROLS}.find((e) => /^(allow|authorize|authorise|accept|grant|approve|continue|yes)\\b/i.test(name(e))) || null;
     else {
@@ -474,6 +541,11 @@ function session() {
     const t = tabFor(e);
     if (t && t.strip && t.strip.choice && String(id) === String(t.strip.choice.id)) t.answered = String(id);
   });
+  // (A frame asks whether its tab is hidden, where nothing plays: browserPreload.cjs. Any frame of a tab may ask.)
+  ipcMain.handle('keaBrowser:hidden', (e) => {
+    const t = [...tabs.values()].find((x) => !x.win.isDestroyed() && x.win.webContents === e.sender);
+    return !!t && quietTab(t);
+  });
   return ses;
 }
 
@@ -504,6 +576,30 @@ async function keepSeen(t) {
     for (const f of [...keptListeners]) f({ tab: t.id, ...saved });
   } catch {}
 }
+// ---------- A hidden tab plays nothing ----------
+// A tab the person can't see has no one watching it: videos and adverts that start by themselves there are paused
+// (browserPreload.cjs, in every frame). A window that is showing, and the person's own windows, are left alone.
+const quietTab = (t) => !t.own && !t.win.isDestroyed() && !t.win.isVisible();
+function sendQuiet(t) {
+  const hidden = quietTab(t);
+  for (const f of framesOf(t)) {
+    try {
+      f.send('keaBrowser:hidden', hidden);
+    } catch {}
+  }
+}
+/** What a tab's last page load came back with: the site's HTTP status, or why the page never arrived. */
+function watchLoads(t) {
+  const wc = t.win.webContents;
+  wc.on('did-navigate', (_e, _url, code) => {
+    t.status = Number(code) || 0;
+    t.failed = '';
+    t.feed = null;
+  });
+  wc.on('did-fail-load', (_e, code, desc, _url, isMain) => {
+    if (isMain !== false && code !== -3) t.failed = String(desc || code);
+  });
+}
 const keptListeners = new Set();
 /** Hear when a sign-in the person typed was kept: f({ tab, site, username }). → a function that stops listening. */
 const onKept = (f) => (keptListeners.add(f), () => keptListeners.delete(f));
@@ -515,12 +611,17 @@ function makeTab() {
     // (The tab used longest ago makes room. The person's own windows are never closed for it.)
     close(mine.sort((a, b) => a.used - b.used)[0].id);
   }
-  const win = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Kea browser', autoHideMenuBar: true, webPreferences: { session: session(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  const win = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Kea browser', autoHideMenuBar: true, webPreferences: { session: session(), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, backgroundThrottling: false } });
+  // (`nodeIntegrationInSubFrames`: Kea's own page script runs in the page's frames too, still sandboxed and in a
+  // world of its own, so a video in a frame, an embedded player or an advert, is paused in a hidden tab as well.)
   win.webContents.setAudioMuted(true);
   const id = nextId++;
   const t = { id, win, used: Date.now(), front: 0, strip: null, seen: null, filling: false, answered: '', hidden: [] };
   tabs.set(id, t);
   inFront(t);
+  watchLoads(t);
+  win.on('show', () => sendQuiet(t));
+  win.on('hide', () => sendQuiet(t));
   // (Every new page: Kea's line again, and a sign-in the person just typed is kept if it worked.)
   win.webContents.on('dom-ready', () => {
     if (t.strip) sendStrip(t);
@@ -565,6 +666,7 @@ function adopt(win, label) {
   const t = { id, win, used: 0, front: 0, own: String(label || 'Kea').slice(0, 40), strip: null, seen: null, filling: false, answered: '', hidden: [] };
   tabs.set(id, t);
   inFront(t);
+  watchLoads(t);
   win.once('closed', () => tabs.delete(id));
   require('../connect/pageGuard.cjs').watch(win);
   return id;
@@ -597,6 +699,8 @@ function pick(id, { own = false, showing: only = false } = {}) {
 const ownOf = (id) => (tabs.get(Number(id)) || {}).own || '';
 
 const lim = () => require('../connect/pageGuard.cjs').limits({ callSeconds: 10, pageSeconds: 30 });
+// (Opening: until the page holds still, at most OPEN_SETTLE_MS after its HTML is ready.)
+const openOpts = { quiet: true, capMs: OPEN_SETTLE_MS };
 const tabOf = (id) => {
   // (No number: the browser's own tab used last. The person's own windows are only ever named: `pick`.)
   const t = tabs.get(Number(id)) || (id === undefined || id === null || id === '' ? [...tabs.values()].filter((x) => !x.own).sort((a, b) => b.used - a.used)[0] : null);
@@ -644,24 +748,68 @@ const scrub = (t, text) => {
 /** A control by its number from the last read ("12" or 12), or by its name. */
 const targetOf = (x) => (typeof x === 'number' || /^\s*\d+\s*$/.test(String(x)) ? Number(x) : String(x || '').trim().slice(0, 120));
 
-async function settle(t) {
+// Until the page holds still: its text, its elements and its requests, for about a second (pageGuard.settle,
+// `quiet`). (2026-12-28: a video page read 2.5 s after it opened was only the advert before the video.)
+async function settle(t, capMs = ACT_SETTLE_MS) {
   const g = require('../connect/pageGuard.cjs');
   try {
-    await g.settle(t.win, lim(), Date.now(), 2500);
+    await g.settle(t.win, lim(), Date.now(), capMs, { quiet: true });
   } catch {}
 }
-async function read(id, offset = 0) {
-  const t = tabOf(id);
-  let r;
+/**
+ * A page that is a feed (RSS or Atom) read as its items, not as the browser's drawing of the XML: the title, the
+ * address, the date and a line of each (jobs/feeds.cjs). → the text, or '' when the page isn't a feed.
+ */
+async function feedText(t, url) {
+  if (t.feed && t.feed.url === url) return t.feed.text;
+  let text = '';
   try {
-    r = await call(t, PAGE.read(offset));
-  } catch (e) {
-    // (A page that hangs: loaded again once, then read. Still stuck: said plainly. The person's own window is
-    // never loaded again for them: it may hold work they haven't saved.)
-    if (e && e.frozen && t.own) throw new Error(OWN_FROZEN);
-    if (!e || !e.frozen || !(await refresh(t))) throw e;
-    r = await call(t, PAGE.read(offset));
+    // (What the site sent; when the page can't be asked for it again, what the page shows of it.)
+    const src = await call(t, PAGE.source()).catch(() => call(t, PAGE.text()));
+    const f = require('../jobs/feeds.cjs').parseFeed(src, url);
+    text = feedWords(f);
+  } catch {}
+  t.feed = { url, text };
+  return text;
+}
+function feedWords(f) {
+  const day = (s) => (/^\d{4}-\d\d-\d\d/.exec(String(s || '')) || [''])[0];
+  const items = (f.items || []).map((it, i) => {
+    const facts = [day(it.published), it.author, it.views !== undefined ? `${Number(it.views).toLocaleString('en-US')} views` : '', it.traffic ? `${it.traffic} searches` : '', (it.categories || []).slice(0, 5).join(', ')].filter(Boolean).join(' · ');
+    const summary = String(it.summary || '').replace(/\s+/g, ' ').trim();
+    const news = (it.news || []).slice(0, 3).map((n) => `   In the news: ${n.title}${n.source ? ` (${n.source})` : ''}${n.url ? ` ${n.url}` : ''}`);
+    return [`${i + 1}. ${it.title || '(no title)'}`, it.url ? `   ${it.url}` : '', facts ? `   ${facts}` : '', summary ? `   ${summary.length > 300 ? `${summary.slice(0, 300)}…` : summary}` : '', ...news].filter(Boolean).join('\n');
+  });
+  return `Feed: ${f.title || '(no title)'}${f.link ? ` (${f.link})` : ''}, ${items.length} item${items.length === 1 ? '' : 's'}\n\n${items.join('\n')}`;
+}
+/**
+ * Read a tab. `offset`: where in the page's text to start. `links`: the page's links with their addresses, not its
+ * text and controls (`match`: only the ones with these words in their name or address).
+ */
+async function read(id, offset = 0, { links = false, match = '' } = {}) {
+  const t = tabOf(id);
+  const asked = (js) =>
+    call(t, js).catch(async (e) => {
+      // (A page that hangs: loaded again once, then read. Still stuck: said plainly. The person's own window is
+      // never loaded again for them: it may hold work they haven't saved.)
+      if (e && e.frozen && t.own) throw new Error(OWN_FROZEN);
+      if (!e || !e.frozen || !(await refresh(t))) throw e;
+      return call(t, js);
+    });
+  const load = { ...(t.status ? { status: t.status } : {}), ...(t.failed ? { failed: t.failed } : {}) };
+  if (links) {
+    const l = await asked(PAGE.links(match));
+    return { tab: t.id, ...(t.own ? { own: t.own } : {}), ...load, url: l.url, title: scrub(t, l.title), links: (l.links || []).map((x) => ({ name: scrub(t, x.name), href: scrub(t, x.href) })), linksTotal: l.total, ...(match ? { match: String(match) } : {}) };
   }
+  let r = await asked(PAGE.read(offset));
+  // (A feed: its items, not the XML. Read from the same text at any offset. The browser shows an RSS or Atom file
+  // as an XML tree, or as plain text when the site says it is a feed.)
+  if ((/xml/i.test(r.kind || '') && !/xhtml/i.test(r.kind || '')) || (/^text\/plain/i.test(r.kind || '') && /^\s*(<\?xml|<rss|<feed|<rdf:RDF)[\s>]/i.test(r.text))) {
+    const words = await feedText(t, r.url);
+    const from = Number(offset) || 0;
+    if (words) r = { ...r, feed: true, text: words.slice(from, from + TEXT_MAX), more: Math.max(0, words.length - from - TEXT_MAX), total: words.length, controls: [] };
+  }
+  r = { ...r, ...load };
   // (A page that sets an authenticator up shows its secret: Kea keeps that for the password store, and the read
   // says only that the page is one. browser_verify with "setup" does the rest.)
   if (/authenticator|two[- ]step|two[- ]factor|2fa|setup key|secret key|qr code/i.test(r.text)) {
@@ -695,21 +843,66 @@ async function open(url, id) {
   // (A page that stops answering while it loads: its renderer is ended and the page loaded again, once.)
   const load = async () => {
     try {
-      return await g.load(t.win, u, lim());
+      return await g.load(t.win, u, lim(), openOpts);
     } catch (e) {
       if (!e || !e.frozen) throw e;
       try {
         await g.endRenderer(t.win);
       } catch {}
-      return g.load(t.win, u, lim());
+      return g.load(t.win, u, lim(), openOpts);
     }
   };
+  t.failed = '';
   let r = await load();
   // (A page that didn't load in time is asked for once more before Kea says so.)
   if (r.outcome === 'timeout') r = await load();
   if (r.outcome === 'timeout') throw new Error(`${siteOf(u)} didn’t load: it took more than ${Math.round((lim().navMs * 2) / 1000)} seconds, twice. The site may be down; try a different page of it, or another way to get this.`);
-  await settle(t);
+  // (What the site answered goes with every read of the page, `watchLoads`: a refusal is said, never a blank page.)
+  sendQuiet(t);
   return read(t.id);
+}
+/**
+ * Scroll a tab down so a page that loads more as it is scrolled loads more (a feed, comments, search results):
+ * `times` screens' worth, each waited on until what it loaded holds still, stopping early when nothing more comes.
+ * → { scrolled, grew, page }: the read starts where the page's text first differs from before the scroll.
+ */
+async function scroll(id, times = 1) {
+  const t = tabOf(id);
+  const n = Math.max(1, Math.min(10, Math.round(Number(times)) || 1));
+  const before = String(await call(t, PAGE.text()));
+  let len = before.length;
+  let height = 0;
+  let idle = 0;
+  let scrolled = 0;
+  for (let i = 0; i < n && idle < 2; i++) {
+    const s = await call(t, PAGE.scrollDown());
+    scrolled++;
+    await settle(t);
+    const now = String(await call(t, PAGE.text())).length;
+    idle = now === len && s.height === height ? idle + 1 : 0;
+    // (Nothing moved and nothing came: the end of the page.)
+    if (!s.moved && now === len) break;
+    len = now;
+    height = s.height;
+  }
+  const after = String(await call(t, PAGE.text()));
+  let same = 0;
+  const most = Math.min(before.length, after.length);
+  while (same < most && before.charCodeAt(same) === after.charCodeAt(same)) same++;
+  // (From the start of the line the first new text is on.)
+  const from = same >= after.length ? after.length : Math.max(0, after.lastIndexOf('\n', same - 1) + 1);
+  return { scrolled, grew: after.length - before.length, was: before.length, page: await read(t.id, before === after ? after.length : from) };
+}
+/** All of a tab's text as a read gives it, uncut (Kea's own tools compare two of these to find what a click added). */
+const fullText = async (id) => scrub(tabOf(id), String(await call(tabOf(id), PAGE.text())));
+/**
+ * Ask a tab's page something with a script of Kea's own (a reader for one site: builtin/youtube.cjs). Never an AI's
+ * script. Text comes back with what Kea typed there hidden, like every read.
+ */
+async function inPage(id, js) {
+  const t = tabOf(id);
+  const clean = (v) => (typeof v === 'string' ? scrub(t, v) : Array.isArray(v) ? v.map(clean) : v);
+  return clean(await call(t, String(js)));
 }
 /** A link named like the last step of a purchase is never followed for an AI, whatever it is. */
 const FINAL = /\b(pay now|buy now|place (your |my )?order|complete (your |my )?(purchase|order)|confirm (and|&) pay|confirm (your |my )?(purchase|order|payment))\b/i;
@@ -1291,4 +1484,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { _test: { cardProviders: (list) => (standInProviders = Array.isArray(list) ? list.map(String) : []), cardFrames }, cardFrameKind, CARD_PROVIDERS, CHECKOUT_PROVIDERS, payHost, plainOk, mayPay, register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };
+module.exports = { _test: { cardProviders: (list) => (standInProviders = Array.isArray(list) ? list.map(String) : []), cardFrames }, cardFrameKind, CARD_PROVIDERS, CHECKOUT_PROVIDERS, payHost, plainOk, mayPay, register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, scroll, fullText, inPage, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

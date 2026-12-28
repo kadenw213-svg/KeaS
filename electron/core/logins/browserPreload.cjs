@@ -1,5 +1,6 @@
 // Runs in every page of the Kea browser (keaBrowser.cjs registers it on the browser's own session), in a world of
-// its own: the page's scripts can't see it or call it. Two jobs, both for the page's top frame only:
+// its own: the page's scripts can't see it or call it. In every frame it keeps a hidden tab from playing videos and
+// sound (section 0 below). Two more jobs, both for the page's top frame only:
 //
 // 1. Remember a sign-in the person types. When they sign in to a site themselves in a Kea browser window, the user
 //    name and password go straight to the main process ('keaBrowser:seen'), which keeps them in the password vault
@@ -13,6 +14,41 @@
 // content rules may refuse style text, never a property set from here).
 'use strict';
 const { ipcRenderer } = require('electron');
+
+// ---------- 0. A hidden tab plays nothing (every frame) ----------
+// A tab the person can't see has no one watching: a video or an advert that starts by itself there is paused as it
+// starts. The main process says whether this frame's tab is hidden ('keaBrowser:hidden': asked once, then told when
+// the window is shown or hidden). A window that is showing is never touched: the person presses play there.
+(() => {
+  let hidden = false;
+  const playing = (root, out, depth) => {
+    for (const m of root.querySelectorAll('video, audio')) if (!m.paused) out.push(m);
+    // (Players that keep their video inside an open shadow root.)
+    if (depth < 4) for (const e of root.querySelectorAll('*')) if (e.shadowRoot) playing(e.shadowRoot, out, depth + 1);
+    return out;
+  };
+  const stop = () => {
+    if (!hidden || !document.documentElement) return;
+    try {
+      for (const m of playing(document, [], 0)) m.pause();
+    } catch {}
+  };
+  const set = (v) => {
+    hidden = v === true;
+    stop();
+  };
+  for (const ev of ['play', 'playing']) {
+    document.addEventListener(ev, (e) => {
+      try {
+        if (hidden && e.target && typeof e.target.pause === 'function') e.target.pause();
+      } catch {}
+    }, true);
+  }
+  // (A player inside a shadow root keeps its events to itself: looked for every two seconds while hidden.)
+  setInterval(stop, 2000);
+  ipcRenderer.on('keaBrowser:hidden', (_e, v) => set(v));
+  ipcRenderer.invoke('keaBrowser:hidden').then(set, () => {});
+})();
 
 (() => {
   if (!process.isMainFrame) return;

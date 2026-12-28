@@ -194,6 +194,62 @@ test('the access order: the site’s API first, then a connection, then the page
   assert.equal((await make({}).read({ url: '' })).ok, false);
 });
 
+test('the page rung: read again while the page is still drawing, a refusal said as it is, a feed as its items, links when asked, a check only when it is the page', async () => {
+  const base = { tab: 4, url: 'https://videos.example/watch', title: 'Video', more: 0, controls: [], signIn: false, code: false, captcha: false, wall: false };
+  const make = (first, o = {}) => {
+    const log = [];
+    const reads = [...(o.reads || [])];
+    const access = createSiteAccess({
+      browser: {
+        open: async () => (log.push('open'), { ...base, ...first }),
+        read: async (tab, offset, opts = {}) => (log.push(opts.links ? 'links' : 'read'), opts.links ? { ...base, links: o.links || [], linksTotal: (o.links || []).length + (o.moreLinks || 0) } : { ...base, ...(reads.shift() || first) }),
+        close: () => log.push('close')
+      },
+      saved: () => ({ all: () => [], call: async () => ({ ok: false, text: '' }), save: async () => ({ ok: false, text: 'no' }) }),
+      sleep: async () => {},
+      againMs: 0,
+      waitMs: 0
+    });
+    return { log, read: (input = {}) => access.read({ url: 'https://videos.example/watch', ...input }) };
+  };
+  const long = 'The video’s title, its channel and its description. '.repeat(20);
+  // Still drawing when it opened: read again before the tab is closed, and the fuller read is the answer.
+  let a = make({ text: '0:01 / 0:06', drawing: true }, { reads: [{ text: '0:03 / 0:06', drawing: true }, { text: long }] });
+  let r = await a.read();
+  assert.deepEqual(a.log, ['open', 'read', 'read', 'close']);
+  assert.equal(r.ok, true);
+  assert.match(r.text, /The video’s title, its channel/);
+  // A small page that has finished is not waited on.
+  a = make({ text: 'Order #1' });
+  r = await a.read();
+  assert.deepEqual(a.log, ['open', 'close']);
+  // The site refused and sent nothing: said in those words, not as a blank page, and nothing to try around it.
+  a = make({ text: '', status: 403 });
+  r = await a.read();
+  assert.equal(r.ok, false);
+  assert.match(r.text, /^Kea couldn’t read https:\/\/videos\.example\/watch\. The site refused Kea \(HTTP 403\) and sent no page\. Kea doesn’t get around a block\./);
+  assert.deepEqual(a.log, ['open', 'close'], 'not read again, not opened again');
+  // Refused, but with a page: the page, with the refusal said first.
+  a = make({ text: long, status: 429 });
+  r = await a.read();
+  assert.equal(r.ok, true);
+  assert.match(r.text, /^Read by: the page as text\.\nThe site refused Kea \(HTTP 429: too many requests for now\)\./);
+  // A feed says it was read as items.
+  r = await make({ text: 'Feed: News, 2 items\n\n1. First', feed: true }).read();
+  assert.match(r.text, /^Read by: the feed, as its items\.\n<page-content[^\n]*\nVideo\n\nFeed: News, 2 items/);
+  // Links, when asked for: after the text, with their addresses.
+  a = make({ text: long }, { links: [{ name: 'Next video', href: 'https://videos.example/watch?v=2' }], moreLinks: 5 });
+  r = await a.read({ links: true });
+  assert.deepEqual(a.log, ['open', 'links', 'close']);
+  assert.match(r.text, /Links \(1 of 6; browser_read with `links` and `match` lists the rest\):\n1\. Next video: https:\/\/videos\.example\/watch\?v=2\n<\/page-content>/);
+  assert.doesNotMatch((await make({ text: long }).read()).text, /Links \(/);
+  // A check box on a page that reads is not something the page needs first; a check in place of the page is.
+  r = await make({ text: long, captcha: true }).read();
+  assert.doesNotMatch(r.text, /This page needs/);
+  r = await make({ text: 'One more step', captcha: true, wall: true }).read();
+  assert.match(r.text, /This page needs a “prove you’re human” check first/);
+});
+
 test('an adapter is for its own site and subdomains; the engine’s answer for a repair is two files', () => {
   assert.equal(covers('example.com', 'shop.example.com'), true);
   assert.equal(covers('*.example.com', 'example.com'), true);
