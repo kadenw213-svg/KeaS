@@ -14,7 +14,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 test('the terms page says Kea and the Kea account throughout', () => {
   assert.doesNotMatch(page, /KeaS|Kea Hub|\bHub\b|KeaC/);
-  assert.match(page, /<p class="note">Version 2026-12-25\.1\./);
+  assert.match(page, /<p class="note">Version 2026-12-28\.1\./);
   assert.match(page, /These terms cover your Kea account, the Kea cloud, and the official Kea apps\./);
 });
 
