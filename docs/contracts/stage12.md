@@ -33,6 +33,7 @@ has been told of it (it was saved or sent there).
   "steps": [{ "id", "title", "about", "engine", "model", "effort"?, "size"?, "after"?: [step ids] }],
   "tools": ["names of saved tools it uses"],
   "builder"?: { "engine", "model" },
+  "web"?: { "robots": true | false, "pace": seconds },   // how it reads websites; left out: as a chat does
   "from"?: { "file", "at" },          // converted from an older pipeline file
   "madeAt" }
 ```
@@ -50,6 +51,17 @@ has been told of it (it was saved or sent there).
   when asked.
 - `steps` run in order; `after` lists the steps a step needs (default: the one before it). Instructions must be
   specific: a pipeline's are refused under 40 characters, and so are a step's.
+- **`web`** is the pipeline's own choice of how it reads websites (owner, 2026-12-28), set by the AI from what
+  the person said while designing it and shown in a line on the approve card and the map's approval note.
+  `robots: true`: a page a site's robots.txt asks programs not to read is not opened, and the tool says so;
+  `false`: pages are read whatever robots.txt says. `pace`: seconds between two pages from one site, 0 to 60
+  (0: no pause; a site's Crawl-delay raises it when robots.txt is followed). Kea's own readers keep to it for the
+  step's job (`electron/core/logins/webRules.cjs`: `browser_open`, `browser_click`, `read_site`, the page route of
+  `youtube_research`); the step is told it too (`run.cjs` `webRule`), for a script or a fetch of its own, which
+  Kea can't hold to it. It is part of what is approved: choosing or changing it asks for approval again. A
+  pipeline without `web` (every pipeline saved before it existed) reads as a chat does: no robots.txt check, no
+  pause; its approval is untouched. **Not a setting, for any pipeline:** no "prove you're human" check is solved,
+  no disguise, no getting around a block; a block is said plainly in the run.
 - A file written by a newer Kea (`v` above 2) is shown as "made by a newer Kea" and never run or rewritten.
 - Footage, sound, renders and archives in the folder are never packed for another PC, whatever their size.
 

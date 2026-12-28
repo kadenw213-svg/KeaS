@@ -16,7 +16,7 @@ const ago = (ms, now = Date.now()) => {
 function lineOf(p, W) {
   const state = p.problem ? `can’t be read: ${p.problem}` : !p.approved ? (p.everApproved ? 'changed since it was approved: waits for the person’s approval' : 'not approved yet') : p.on ? `on${p.nextRun ? `, next ${new Date(p.nextRun).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}` : p.triggers.length ? 'approved, switched off' : 'approved (runs when asked)';
   const last = p.last ? `last run ${p.last.state} ${ago(p.last.startedAt)}${p.last.cost ? ` (${money(p.last.cost)})` : ''}` : 'never run';
-  return `- “${p.name}”${p.project ? ` in ${p.project}` : ''}: ${p.about || 'no description'}\n  Starts: ${p.starts}. ${state}; ${last}; ${p.runs} run${p.runs === 1 ? '' : 's'}, ${money(p.cost.month)} in the last 30 days.\n  Steps: ${p.steps.map((s) => `${s.title} [${W[s.engine] || s.engine}${s.model ? ` ${s.model}` : ''}]`).join(' → ') || 'none'}\n  Folder: ${p.dir}`;
+  return `- “${p.name}”${p.project ? ` in ${p.project}` : ''}: ${p.about || 'no description'}\n  Starts: ${p.starts}. ${state}; ${last}; ${p.runs} run${p.runs === 1 ? '' : 's'}, ${money(p.cost.month)} in the last 30 days.\n  Steps: ${p.steps.map((s) => `${s.title} [${W[s.engine] || s.engine}${s.model ? ` ${s.model}` : ''}]`).join(' → ') || 'none'}${p.web ? `\n  Websites: ${p.web}` : ''}\n  Folder: ${p.dir}`;
 }
 
 /**
@@ -61,7 +61,7 @@ function records(o) {
       effect: 'write-local',
       tags: ['pipeline', 'automation', 'schedule', 'trigger', 'workflow', 'automate'],
       description:
-        'Save a pipeline: work Kea runs by itself, on a schedule or trigger or when asked. A pipeline is a folder in the project: its instructions (like a skill), what starts it, its steps and which AI runs each. Design it with the person first: ask what decides the result (what starts it, the sources, what good output is, where results go, what it must never do), push back on a weak idea, and call this only once they say to build. Each step runs as its own background job with only the pipeline’s instructions, its own, and what the step before handed on: write instructions that stand alone and are specific (named sources, criteria, the output’s form), never a generic “find trends”. Use few steps: a new step only where another AI or a clean hand-over helps. After saving, the person approves it once on the card in the chat; it can’t run before that. To change a saved pipeline give `pipeline` and only the parts that change (a changed pipeline needs approving again).',
+        'Save a pipeline: work Kea runs by itself, on a schedule or trigger or when asked. A pipeline is a folder in the project: its instructions (like a skill), what starts it, its steps and which AI runs each. Design it with the person first: ask what decides the result (what starts it, the sources, what good output is, where results go, what it must never do), and for a pipeline that reads websites how it reads them (`web`), push back on a weak idea, and call this only once they say to build. Each step runs as its own background job with only the pipeline’s instructions, its own, and what the step before handed on: write instructions that stand alone and are specific (named sources, criteria, the output’s form), never a generic “find trends”. Use few steps: a new step only where another AI or a clean hand-over helps. After saving, the person approves it once on the card in the chat; it can’t run before that. To change a saved pipeline give `pipeline` and only the parts that change (a changed pipeline needs approving again).',
       input_schema: {
         type: 'object',
         properties: {
@@ -83,6 +83,15 @@ function records(o) {
             }
           },
           steps: { type: 'array', items: stepSchema, description: 'The steps in the order they run' },
+          web: {
+            type: 'object',
+            description:
+              'For a pipeline that reads websites: how it reads them, from what the person said. Kea’s browser tools keep to it for every step, and the person sees it on the card they approve. Give it whenever the pipeline collects pages from sites (listings, articles, video pages, search results); leave it out for a pipeline that reads no websites. If the person hasn’t said and it reads many pages from a site, ask them once: follow the sites’ robots.txt or read the pages regardless, and how fast. Not part of this, for any pipeline: Kea never solves a “prove you’re human” check, never passes as another browser and never gets around a block; a block is said in the run.',
+            properties: {
+              robots: { type: 'boolean', description: 'true: skip a page the site’s robots.txt asks programs not to read, and say so in the run. false: read the pages the pipeline needs whatever robots.txt says' },
+              pace: { type: 'number', description: 'Seconds to wait between two pages from one site (0 to 60). 0: no pause. A couple of seconds is easy on a site; 0 when the person wants it as fast as it goes' }
+            }
+          },
           tools: { type: 'array', items: { type: 'string' }, description: 'Saved tools (save_tool) this pipeline uses, by id: they travel with it to another PC' },
           build: { type: 'string', description: 'What still has to be built for it (scripts in its folder, a saved tool): a background job builds it on the builder AI while you keep talking' },
           project: { type: 'string', description: 'Another project by name (default: this chat’s project)' }
@@ -99,6 +108,7 @@ function records(o) {
           `${r.created ? 'Saved' : r.same ? 'Nothing changed in' : 'Changed'} “${p.name}” in ${p.dir}.`,
           `Starts: ${F.triggerWords(p)}. Steps: ${F.order(p.steps).map((s) => `${s.title} [${W[s.engine] || s.engine}${s.model ? ` ${s.model}` : ''}]`).join(' → ')}.`
         ];
+        if (F.webWords(p)) lines.push(`Websites: ${F.webWords(p)}.`);
         if (r.job) lines.push(`Building what it needs in the background (job ${r.job.id}, on ${W[r.job.engine] || r.job.engine}); it reports here.`);
         lines.push(row.approved ? 'It is approved as it is.' : 'It can’t run yet: the person approves it once, with the card that is now in the chat (or on its map). Tell them in a sentence what it will do and ask them to approve it there; you can’t approve it.');
         return lines.join('\n');

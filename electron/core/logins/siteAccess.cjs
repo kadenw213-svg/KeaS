@@ -311,7 +311,10 @@ const family = {
       description:
         'Read any page the person asks for, the cheapest exact way. Kea tries, in order: the site’s own API (a saved adapter for it), a connection Kea has for the site, then the page read as text in Kea’s browser, signed in as the person, once the page has finished drawing. A feed (RSS or Atom) comes back as its items. `links: true` adds the addresses of the page’s links. `image: true` looks at a picture of the page instead, only for something that really is a picture (a chart, a photo, a scanned page): text is never read that way. Use this to read one page; use browser_open when you need to click, fill things in, or scroll for more (browser_read with `scroll`). A site that refuses Kea is said plainly: pass that on; Kea doesn’t get around a block. If you read the same kind of page on a site again and again, save an adapter with save_tool (tags "adapter" and "page", `hosts`: the site): `export default async function ({ want, url, page }, kea)` gets the page Kea read (`page.text`, `page.links`) and returns the exact answer; Kea uses it for that site from then on and repairs it when the site changes.',
       input_schema: { type: 'object', properties: { url: { type: 'string', description: 'The page’s address' }, want: { type: 'string', description: 'What you are after, in a few words' }, links: { type: 'boolean', description: 'Add the page’s links with their addresses' }, image: { type: 'boolean', description: 'Look at a picture of the page (only for real images)' } }, required: ['url'] },
-      async run({ url, want, image, links }) {
+      async run({ url, want, image, links }, ctx) {
+        // (A pipeline that says how it reads websites: its robots.txt choice and its pace. webRules.cjs.)
+        const no = await require('./webRules.cjs').before(ctx, url);
+        if (no) return { ok: false, text: no };
         const r = await main().read({ url, want: String(want || ''), image: image === true, links: links === true });
         return { ok: r.ok, text: r.text, ...(r.image ? { image: r.image } : {}) };
       }

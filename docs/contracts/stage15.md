@@ -98,8 +98,17 @@ A wait lasts at most four minutes per tool call and answers "not yet"; the same 
 for is opened and read, as many as the task takes. `browser_read` takes `scroll` (load what a page loads as it is
 scrolled; the read starts at what is new) and `links` (the page's links with their addresses, `match` to narrow
 them). A hidden tab plays no video or sound. `youtube_research` (`tools/builtin/youtube.cjs`) reads YouTube through
-its own API on the person's connection, counted against the day's allowance, and through YouTube's pages without
-one; a transcript always comes from the video's page. What stays fixed: no captcha solving, no disguise, no getting
+its own API, counted against the day's allowance, and through YouTube's pages when the API can't be used; a
+transcript always comes from the video's page. **Each person's own API key** (owner, 2026-12-28): Kea makes them a
+Google Cloud project with YouTube Data API v3 on and a key for that API only (`connect/googleCloudKey.cjs`,
+through Google's Cloud Resource Manager, Service Usage and API Keys services; never Google's console in Kea's
+browser, which Google's sign-in refuses: `realbrowser.md`), on a permission asked once in the person's own browser
+and not kept, and saves the key encrypted as the connection "YouTube API key" (`connect/youtubeKey.cjs`). It
+starts by itself the first time research wants the API, in a chat the person is in, once the Kea account server
+lists the feature `youtubeKeySetup`; asked for (`what: "setup"`), it always tries. No billing is set up. Until
+the key is there, or when it couldn't be made, the pages answer (and the sign-in on Kea's shared Google app, for
+those who have it). A pipeline's own choice of robots.txt and pace is kept by these readers
+(`logins/webRules.cjs`, `stage12.md`). What stays fixed: no captcha solving, no disguise, no getting
 around a block. A check counts only when it shows (`wall`: it is the page; else a box on a page that reads).
 
 A **site adapter** is a saved tool (`save_tool`) tagged `adapter`, with the site in `hosts`. Tagged `page` too, it

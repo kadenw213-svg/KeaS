@@ -154,6 +154,7 @@ function rowOf(dir) {
     project: proj ? proj.name : '',
     triggers: p.triggers.map((t) => ({ id: t.id, type: t.type, title: t.title, ...(st.triggers?.[t.id] ? { note: st.triggers[t.id].note || '', nextRun: st.triggers[t.id].nextRun || null, lastError: st.triggers[t.id].lastError || null } : {}) })),
     starts: F.triggerWords(p),
+    ...(F.webWords(p) ? { web: F.webWords(p) } : {}),
     steps: F.order(p.steps).map((s) => ({ id: s.id, title: s.title, about: s.about, engine: s.engine, model: s.model, after: s.after, ...(s.effort ? { effort: s.effort } : {}) })),
     tools: p.tools,
     ...(p.builder ? { builder: p.builder } : {}),
@@ -449,11 +450,14 @@ module.exports = {
       }
     });
     S = { store, runner, ctx };
+    // (A step's job reads websites as its pipeline says: the core's readers ask by the job's chat. folder.cjs `web`.)
+    api.webRules.setSource((chat) => runner.webOf(ctx.jobs.get((/^job:([a-z0-9]+)$/.exec(String(chat || '')) || [])[1] || '')?.ref));
 
     T().setPaused(false);
     T().setRunner(triggerRunner);
     api.pipelineRemote.setPaused(false);
     ctx.onUnload(() => {
+      api.webRules.setSource(null);
       T().setRunner(null);
       T().setPaused(true);
       api.pipelineRemote.setPaused(true);

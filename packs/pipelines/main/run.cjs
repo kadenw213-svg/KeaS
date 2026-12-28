@@ -26,7 +26,20 @@ const RULES = `You are running one step of a pipeline the person designed with K
 - Your last message is handed to the next step and shown on the pipeline's map: what you made or found (the values themselves, or file paths), in a few plain lines.`;
 
 /**
- * o.file                 where the runs are kept (runs.json)
+ * What a step is told about reading websites: the pipeline's own choice (folder.cjs `web`), which Kea's browser tools
+ * keep for it, and which its own scripts and fetches must keep too; and what holds for every pipeline.
+ */
+function webRule(p) {
+  const w = F.webOf(p.web);
+  const fixed = 'For every pipeline: never solve a “prove you’re human” check, never pass as another browser or program, never get around a block. When a site blocks or refuses, say so plainly in your result and go on with what can be read.';
+  if (!w) return `## Reading websites\n${fixed}`;
+  const robots = w.robots ? 'This pipeline follows each site’s robots.txt: a page it asks programs not to read is skipped and named in your result.' : 'This pipeline reads the pages it needs whatever a site’s robots.txt says: the person chose that when they approved it.';
+  const pace = w.pace ? `It waits ${w.pace} s between two pages from one site.` : 'It doesn’t pause between pages.';
+  return `## Reading websites\n${robots} ${pace} Kea’s own tools (browser_open, read_site, youtube_research) keep to this by themselves; keep to it in any script or fetch of your own.\n${fixed}`;
+}
+
+/**
+ * o.file                where the runs are kept (runs.json)
  * o.now()                ms
  * o.jobs                 { start(input, more) → job, get(id), on(fn), stop(id), send(id, message) }: the pack's jobs
  * o.project(dir)         → { name, dir } | null: the project a pipeline's folder is in
@@ -125,7 +138,7 @@ function createRunner(o) {
     parts.push(`The pipeline’s folder: ${p.dir}`);
     return clip(parts.join('\n\n'), 7900);
   }
-  const instructionsOf = (p, step) => `The pipeline “${p.name}”: ${p.about}\n\n## The pipeline’s instructions\n${p.guide}\n\n## This step: ${step.title}\n${p.stepText[step.id] || ''}`;
+  const instructionsOf = (p, step) => `The pipeline “${p.name}”: ${p.about}\n\n## The pipeline’s instructions\n${p.guide}\n\n## This step: ${step.title}\n${p.stepText[step.id] || ''}\n\n${webRule(p)}`;
 
   function end(run, state, more = {}) {
     Object.assign(run, more, { state, endedAt: now() });
@@ -259,6 +272,8 @@ function createRunner(o) {
       chat: String(chat || ''),
       items: itemText,
       hash: F.hashOf(p),
+      // (How this run reads websites, as approved: what the browser tools ask for by the step's job, `webOf`.)
+      ...(F.webOf(p.web) ? { web: F.webOf(p.web) } : {}),
       state: 'running',
       startedAt: now(),
       steps: F.order(p.steps).map((s) => ({ id: s.id, title: s.title, engine: s.engine, model: s.model, ...(s.effort ? { effort: s.effort } : {}), ...(s.size ? { size: s.size } : {}), after: s.after, state: 'waiting' }))
@@ -347,7 +362,13 @@ function createRunner(o) {
     saveSoon();
   }
 
-  return { start, stop, carryOn, wait, resume, list, summary, moved, get: (id) => (find(id) ? view(find(id)) : null), flush: saveNow, close: () => (off(), saveNow()), _test: { runs: () => runs, onJob } };
+  /** How the run a step's job belongs to reads websites (`ref`: the job's): { robots, pace, name } or null. */
+  function webOf(ref) {
+    const at = ofRef(ref);
+    return at && at.run.web && LIVE.includes(at.run.state) ? { ...at.run.web, name: at.run.name } : null;
+  }
+
+  return { start, stop, carryOn, wait, resume, list, summary, moved, webOf, get: (id) => (find(id) ? view(find(id)) : null), flush: saveNow, close: () => (off(), saveNow()), _test: { runs: () => runs, onJob } };
 }
 
-module.exports = { createRunner, RULES };
+module.exports = { createRunner, RULES, webRule };

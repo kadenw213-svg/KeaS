@@ -95,6 +95,14 @@ async function robotsFor(url, { allowLocal }) {
   robotsCache.set(origin, entry);
   return entry;
 }
+/**
+ * Whether a site's robots.txt lets Kea read an address: { allowed, delay (seconds or null), rule, down }. For the
+ * readers outside this file that a pipeline asks to follow robots.txt (logins/webRules.cjs).
+ */
+async function robotsCheck(url, { allowLocal = false } = {}) {
+  const r = await robotsFor(url, { allowLocal });
+  return { ...robotsAllows(r.groups, url, 'Kea'), down: !!r.down };
+}
 
 /**
  * Read one address politely: robots.txt (unless the step turned it off), then the site's turn in the shared queue
@@ -1281,4 +1289,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, plainGet, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn, learnStart, learnRead } };
+module.exports = { register, httpStep, fetchStep, readPage, polite, plainGet, limiter, robotsCache, robotsCheck, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn, learnStart, learnRead } };

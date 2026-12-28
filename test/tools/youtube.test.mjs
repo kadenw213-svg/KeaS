@@ -1,6 +1,8 @@
 // YouTube research (electron/core/tools/builtin/youtube.cjs): YouTube's own API on the person's connection, counted
 // against the day's allowance, and YouTube's pages in Kea's browser when there is no connection or the API stops.
 // The API here is a stand-in server on this PC that answers in the Data API's shapes; the browser is stood in for.
+// The person's own API key comes first, and Kea sets it up beside the research (connect/youtubeKey.cjs, stood in for
+// here; its own tests are test/connect/youtubeKey.test.mjs).
 // No real YouTube account is used: the API route against the real service is not checked here.
 //   node --test test/tools/youtube.test.mjs
 import { test, before, after } from 'node:test';
@@ -29,6 +31,7 @@ before(async () => {
       asked.push({ what, q: Object.fromEntries(u.searchParams), auth: req.headers.authorization || '' });
       const send = (code, body) => (res.writeHead(code, { 'content-type': 'application/json' }), res.end(JSON.stringify(body)));
       if (mode === 'quota') return send(403, { error: { code: 403, message: 'The request cannot be completed because you have exceeded your quota.', errors: [{ reason: 'quotaExceeded' }] } });
+      if (mode === 'newkey') return send(403, { error: { code: 403, message: 'YouTube Data API v3 has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } });
       if (mode === 'auth') return send(401, { error: { code: 401, message: 'Invalid Credentials', errors: [{ reason: 'authError' }] } });
       if (what === 'search') return send(200, { items: [{ id: { videoId: 'aaaaaaaaaa1' } }, { id: { videoId: 'aaaaaaaaaa2' } }] });
       if (what === 'videos') return send(200, { items: u.searchParams.get('id').split(',').filter((id) => id !== 'zzzzzzzzzzz').map((id, i) => video(id, `Bread video ${id.slice(-1)}`, 1000 * (i + 1))) });
@@ -78,6 +81,7 @@ let n = 0;
 /** A fresh day's count, a connection (or none) and a browser. */
 function setUp(o = {}) {
   asked.length = 0;
+  keyCalls.length = 0;
   mode = o.mode || 'ok';
   const browser = standInBrowser(o.browser);
   const quota = quotaStore(path.join(dir, `quota-${++n}.json`));
@@ -86,11 +90,15 @@ function setUp(o = {}) {
     pauseMs: 0,
     quota: () => quota,
     browser: () => browser,
-    connection: () => (o.connection === null ? null : { name: 'YouTube', shared: o.shared !== false, get: async (url) => { const r = await fetch(url.replace('https://www.googleapis.com', api.base), { headers: { authorization: 'Bearer token' } }); return { status: r.status, text: await r.text() }; } })
+    // (The key's setup: nothing to start unless a test says so. The pipeline's reading rules: none unless a test says so.)
+    key: () => ({ auto: async (ctx) => (keyCalls.push(['auto', ctx]), o.setting || ''), ask: async (ctx) => (keyCalls.push(['ask', ctx]), { ok: true, text: 'The person’s own YouTube API key is set up.' }) }),
+    rules: () => ({ before: async (ctx, url) => (o.refuse && o.refuse.test(url) ? 'robots.txt closes this page, and the pipeline follows robots.txt.' : '') }),
+    connection: () => (o.connection === null ? null : { name: o.key ? 'YouTube API key' : 'YouTube', shared: o.key ? false : o.shared !== false, key: !!o.key, get: async (url) => { const r = await fetch(url.replace('https://www.googleapis.com', api.base), { headers: { authorization: 'Bearer token' } }); return { status: r.status, text: await r.text() }; } })
   });
   return { browser, quota };
 }
-const run = (input) => Y.family.records[0].run(input);
+const keyCalls = [];
+const run = (input, ctx) => Y.family.records[0].run(input, ctx);
 
 test('with a connection: YouTube’s own API, exact numbers, and the day’s count (a search costs 100 units, a read 1)', async () => {
   const { browser, quota } = setUp();
@@ -145,10 +153,10 @@ test('the transcript is read from the video’s page: its lines with their times
   assert.match(r.text, /This video’s page offers no transcript/);
 });
 
-test('with no connection: the same from YouTube’s pages, and a line on how to connect', async () => {
+test('with no connection: the same from YouTube’s pages, and a line on how the person gets their own key', async () => {
   const { browser, quota } = setUp({ connection: null });
   let r = await run({ what: 'search', query: 'sourdough bread', order: 'date' });
-  assert.match(r.text, /^Read by: YouTube’s pages in Kea’s browser\.\nFor exact numbers and more results, connect YouTube in Settings → Connections \(YouTube\), or call connect_service with service “YouTube”\.\n<page-content source="YouTube">\nVideos for “sourdough bread” on YouTube’s results page \(2\):\n1\. Bread video 1\n   https:\/\/www\.youtube\.com\/watch\?v=aaaaaaaaaa1\n2\. A short\n   https:\/\/www\.youtube\.com\/shorts\/aaaaaaaaaa3\n\nThe results page as text[^\n]*\nResults page text: Bread video 1 · 5K views/);
+  assert.match(r.text, /^Read by: YouTube’s pages in Kea’s browser\.\nFor exact numbers, Kea can set up the person’s own YouTube API key by itself: call youtube_research with what "setup" when they want that \(Google asks them once, in their browser\)\.\n<page-content source="YouTube">\nVideos for “sourdough bread” on YouTube’s results page \(2\):\n1\. Bread video 1\n   https:\/\/www\.youtube\.com\/watch\?v=aaaaaaaaaa1\n2\. A short\n   https:\/\/www\.youtube\.com\/shorts\/aaaaaaaaaa3\n\nThe results page as text[^\n]*\nResults page text: Bread video 1 · 5K views/);
   assert.deepEqual(browser.log, ['open https://www.youtube.com/results?search_query=sourdough%20bread&sp=CAISAhAB', 'close 7']);
   r = await run({ what: 'video', video: 'aaaaaaaaaa1' });
   assert.match(r.text, /The video’s page \(https:\/\/www\.youtube\.com\/watch\?v=aaaaaaaaaa1\), its description opened:\nBread video\nBread Channel\n1,234 views  Nov 2, 2026\nThe whole description, opened\./);
@@ -247,4 +255,95 @@ test('addresses and words: a video’s id from any of its addresses, what names 
   const rec = Y.family.records[0];
   assert.deepEqual([Y.family.records.length, rec.id, rec.effect, rec.outside], [1, 'youtube_research', 'read', 'web']);
   assert.ok(require('../../electron/core/tools/builtin/families.cjs').includes(Y.family), 'in the main process’s families');
+});
+
+// ---------- The person's own key (connect/youtubeKey.cjs sets it up) ----------
+test('which way into the API: the person’s own key first, then a sign-in on their own Google app, the shared app last', () => {
+  const C = require('../../electron/core/connect/credentials.cjs');
+  const real = C.list;
+  const hosts = ['www.googleapis.com', 'youtube.googleapis.com'];
+  const shared = { name: 'YouTube', kind: 'oauth', oauth: { preset: 'youtube', builtIn: true }, allowedHosts: hosts };
+  const mine = { name: 'YouTube (my app)', kind: 'oauth', oauth: { preset: 'youtube', builtIn: false }, allowedHosts: hosts };
+  const key = { name: 'YouTube API key', kind: 'query', paramName: 'key', allowedHosts: hosts };
+  const pick = (list) => ((C.list = () => list), Y._test.connectionOf());
+  try {
+    assert.deepEqual((({ name, shared: s, key: k }) => [name, s, k])(pick([shared, mine, key])), ['YouTube API key', false, true]);
+    assert.deepEqual((({ name, shared: s, key: k }) => [name, s, k])(pick([shared, mine])), ['YouTube (my app)', false, false]);
+    assert.deepEqual((({ name, shared: s, key: k }) => [name, s, k])(pick([shared])), ['YouTube', true, false]);
+    assert.equal(pick([{ ...shared, oauth: { ...shared.oauth, signInAgain: true } }]), null);
+    assert.equal(pick([]), null);
+  } finally {
+    C.list = real;
+  }
+  // The key as Kea saves it is kept encrypted, and is one the tool finds.
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('enc:' + Buffer.from(s).toString('base64')), decryptString: (b) => Buffer.from(String(b).slice(4), 'base64').toString() };
+  const file = path.join(dir, 'connections.bin');
+  const store = C._test.makeStore({ file: () => file, safe });
+  store.set({ name: 'YouTube API key', kind: 'query', paramName: 'key', secret: 'AIzaSyStandInStandInStandInStandIn_12345', allowedHosts: hosts });
+  assert.equal(fs.readFileSync(file, 'utf8').includes('AIzaSyStandIn'), false, 'not in plain text on disk');
+  assert.equal(JSON.stringify(store.list()).includes('AIzaSyStandIn'), false, 'a list never carries the key');
+  try {
+    assert.equal(pick(store.list()).key, true);
+  } finally {
+    C.list = real;
+  }
+});
+
+test('no key of their own yet: Kea starts setting one up beside the research and says so in a line; the answer still comes', async () => {
+  const setting = 'Kea is setting up the person’s own YouTube API key: Google asks them once, in their browser, to allow it.';
+  const ctx = { chat: 'chat-1', person: () => true };
+  // No connection at all: the pages answer, with the line (and not the "how to get a key" line as well).
+  let { browser } = setUp({ connection: null, setting });
+  let r = await run({ what: 'search', query: 'sourdough bread' }, ctx);
+  assert.equal(r.ok, true);
+  assert.match(r.text, /^Read by: YouTube’s pages in Kea’s browser\.\nKea is setting up the person’s own YouTube API key[^\n]*\n<page-content/);
+  assert.doesNotMatch(r.text, /what "setup"/);
+  assert.deepEqual(keyCalls, [['auto', ctx]]);
+  assert.equal(browser.log.length > 0, true);
+  // The shared sign-in meanwhile: the API answers, with the same line.
+  setUp({ setting });
+  r = await run({ what: 'video', video: 'aaaaaaaaaa1' }, ctx);
+  assert.match(r.text, /^Read by: YouTube’s API \(the connection “YouTube”\)\.\nKea is setting up/);
+  // Their own key is there: nothing is started, nothing is said.
+  setUp({ key: true, setting });
+  r = await run({ what: 'video', video: 'aaaaaaaaaa1' }, ctx);
+  assert.match(r.text, /^Read by: YouTube’s API \(the connection “YouTube API key”\)\.\n<page-content/);
+  assert.deepEqual(keyCalls, []);
+  // A transcript never uses the API: nothing is started for it.
+  setUp({ connection: null, setting });
+  await run({ what: 'transcript', video: 'aaaaaaaaaa1' }, ctx);
+  assert.deepEqual(keyCalls, []);
+});
+
+test('the person’s own key spends their own allowance: searches go on past the shared app’s share', async () => {
+  const { quota } = setUp({ key: true });
+  quota.add(BUDGET.shared);
+  const r = await run({ what: 'search', query: 'sourdough bread' });
+  assert.match(r.text, /^Read by: YouTube’s API \(the connection “YouTube API key”\)/);
+  assert.equal(quota.used(), BUDGET.shared + COST.search + COST.read);
+});
+
+test('a key Google hasn’t taken yet (made a moment ago) falls to the pages, with a plain line', async () => {
+  const { browser } = setUp({ key: true, mode: 'newkey' });
+  const r = await run({ what: 'video', video: 'aaaaaaaaaa1' });
+  assert.equal(r.ok, true);
+  assert.match(r.text, /^Read by: YouTube’s pages in Kea’s browser\.\nRead from YouTube’s pages, because YouTube’s API didn’t take the key “YouTube API key” \(accessNotConfigured\); a key made a few minutes ago can need that long/);
+  assert.equal(browser.log.some((l) => /^open /.test(l)), true);
+});
+
+test('what: "setup" sets the key up when the person asks', async () => {
+  setUp({ connection: null });
+  const ctx = { chat: 'chat-1', person: () => true };
+  const r = await run({ what: 'setup' }, ctx);
+  assert.deepEqual([r.ok, r.text], [true, 'The person’s own YouTube API key is set up.']);
+  assert.deepEqual(keyCalls, [['ask', ctx]]);
+  assert.ok(Y.family.records[0].input_schema.properties.what.enum.includes('setup'));
+});
+
+test('in a pipeline that follows robots.txt, a page it closes isn’t opened: said, with nothing read', async () => {
+  const { browser } = setUp({ connection: null, refuse: /\/results/ });
+  const r = await run({ what: 'search', query: 'sourdough bread' }, { chat: 'job:abc' });
+  assert.equal(r.ok, false);
+  assert.match(r.text, /robots\.txt closes this page, and the pipeline follows robots\.txt\./);
+  assert.deepEqual(browser.log, []);
 });

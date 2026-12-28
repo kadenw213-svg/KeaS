@@ -65,6 +65,8 @@ export interface Row {
   problem?: string;
   triggers: TriggerRow[];
   starts: string;
+  /** How it reads websites, when its description says (its robots.txt choice and its pace), in a line. */
+  web?: string;
   steps: StepRow[];
   tools: string[];
   builder?: { engine: string; model: string };

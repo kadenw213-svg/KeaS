@@ -96,6 +96,21 @@ file window, so there is no new consent.
   - `scripts.run` is left out: it needs the script deployed as an API executable in Kea's own Cloud project.
   - For Kea's owner: turn on the Apps Script API in Kea's Google Cloud project and add the scope to its consent
     screen.
+- **A person's own YouTube API key** (2026-12-28) is made the same way, through Google's services and never its
+  console: `electron/core/connect/googleCloudKey.cjs` (Cloud Resource Manager `projects.create`, Service Usage
+  `services:batchEnable`, API Keys `keys.create` restricted to `youtube.googleapis.com`), started by
+  `connect/youtubeKey.cjs`.
+  - Its permission is `https://www.googleapis.com/auth/cloud-platform` (Google has no narrower one for these
+    calls), asked in the person's browser for that setup alone; the token is used once and not kept. While
+    Google hasn't verified Kea for it, the consent page shows the "unverified app" warning and at most 100 people
+    can give it.
+  - A Google account that has never used Google Cloud must agree to its terms once at
+    `https://console.cloud.google.com/`: Google takes that only on its own page, so it is the one thing left to
+    the person (Kea opens the page when they asked for the setup).
+  - For Kea's owner, once: turn on the Cloud Resource Manager API, the Service Usage API and the API Keys API in
+    Kea's Google Cloud project, add the scope to its consent screen, then let the Kea account server list the
+    feature `youtubeKeySetup` (until it does, the setup runs only when a person asks for it).
+  - Not checked against Google itself: `test/connect/youtubeKey.test.mjs` runs it against a stand-in server.
 - Tests: `test/connect/googleForms.test.mjs`, `test/connect/googleScript.test.mjs`, against a stand-in HTTP server
   for Google.
 

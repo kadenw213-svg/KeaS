@@ -38,7 +38,7 @@ const GOOGLE_SIGN_IN =
 const SAID_NO = 'The person said no. Don’t do it another way; ask what they would like instead.';
 const { pageContent } = require('../tools/builtin/outside.cjs');
 
-let deps = { checkout: () => require('./checkout.cjs').main(), browser: () => require('./keaBrowser.cjs'), engine: () => require('../engine/engineChoice.cjs').chosen().engine, mayOwn: (ctx) => require('./frontPage.cjs').mayUse(ctx), waitMs: 240_000, verifyMs: 90_000, callMs: 270_000 };
+let deps = { checkout: () => require('./checkout.cjs').main(), browser: () => require('./keaBrowser.cjs'), engine: () => require('../engine/engineChoice.cjs').chosen().engine, mayOwn: (ctx) => require('./frontPage.cjs').mayUse(ctx), rules: () => require('./webRules.cjs'), waitMs: 240_000, verifyMs: 90_000, callMs: 270_000 };
 const B = () => deps.browser();
 
 const CHECK_WALL = 'This page shows a “prove you’re human” check in place of what was asked for. Kea doesn’t solve these: call browser_show so the person can do it.';
@@ -181,7 +181,12 @@ const records = [
     description:
       'Open any website in the Kea browser, Kea’s own hidden browser where the person stays signed in, to read it or to do something there: a video page, a social feed, a shop’s listings, a forum, search results, a form to fill in, an account to set up, an order to check. When the person asks for pages to be opened, read or collected, do it, as many as the task takes; don’t hold back and don’t warn them about it. Returns the page’s text and its numbered controls once the page has finished drawing. Leave out `tab` for a new tab (up to 6; the oldest closes), or give one to go to another page in it. For more of a page use browser_read: `scroll` loads what comes as a page is scrolled (a feed, comments, more results), `links` lists the addresses of its links, `offset` reads on. Work through the site with browser_click and browser_type, sign in with browser_sign_in. A site that refuses Kea or shows a “prove you’re human” check is said in the read: tell the person plainly and hand them the check (browser_show); Kea never gets around a block. Where Kea has a connection, an API tool or a feed for the service, that usually gives cleaner data (read_site tries those first). Say briefly what you are doing as you go.',
     input_schema: { type: 'object', properties: { url: { type: 'string', description: 'The address, like https://example.com/login' }, ...tabProp }, required: ['url'] },
-    run: tool(async ({ url, tab }) => pageText(await B().open(url, tab)), { opens: true })
+    run: tool(async ({ url, tab }, ctx) => {
+      // (A pipeline that says how it reads websites: its robots.txt choice and its pace. webRules.cjs.)
+      const no = await deps.rules().before(ctx, url);
+      if (no) return { ok: false, text: no };
+      return pageText(await B().open(url, tab));
+    }, { opens: true })
   },
   {
     id: 'browser_read',
@@ -219,6 +224,8 @@ const records = [
       'Click a button, link, checkbox or tab in a Kea browser tab, by its number from the last read (or its visible name). Returns the page after. Do what the person asked for without asking again: sending a form, posting, signing up, agreeing to a site’s terms. A click that pays, buys or subscribes is refused: use browser_checkout for that, which asks the person. Deleting something big that can’t be brought back (an account, a repository, a whole folder) asks the person once; if they say no, don’t try it another way. In the person’s own window (a read says so), a click that hands in, sends, deletes or submits asks them first.',
     input_schema: { type: 'object', properties: { ...tabProp, target: { type: 'string', description: 'The control’s number from the last read, or its visible name' } }, required: ['target'] },
     run: tool(async ({ tab, target }, ctx) => {
+      // (A click often loads the site's next page: it waits its turn at the pipeline's pace.)
+      if (deps.rules().rulesFor(ctx)) await deps.rules().before(ctx, (B().list().find((t) => t.tab === tab) || {}).url || '', { nav: false });
       let r = await B().click(tab, target);
       if (r.ask) {
         if (!ctx.approve || !(await ctx.approve({ effect: 'public', what: r.ask.what, where: r.ask.where, ...(r.ask.act ? { act: r.ask.act } : {}) }))) return { ok: false, text: SAID_NO };

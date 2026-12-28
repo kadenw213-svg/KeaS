@@ -68,6 +68,7 @@ export function ApproveCard({ it, tabId }: { it: ChatItem; tabId: string }) {
           {row.steps.length} {row.steps.length === 1 ? 'step' : 'steps'}: {row.steps.map((s) => s.title).join(' → ')}
         </li>
         <li>Runs on {ais.join(', ')}</li>
+        {row.web && <li>Websites: {row.web}</li>}
       </ul>
       {row.approved ? (
         <p className="as-ask-a">

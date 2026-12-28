@@ -41,6 +41,29 @@ const cleanName = (name) => String(name ?? '').replace(BAD_NAME, ' ').replace(/\
 const slug = (s, fallback = 'step') => String(s ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback;
 const newId = () => `p${crypto.randomBytes(5).toString('hex')}`;
 
+/**
+ * How a pipeline reads websites, when its description says (`web`): { robots, pace }.
+ *   robots  true: a page a site's robots.txt asks programs not to read is skipped, and said in the run.
+ *           false: pages are read whatever robots.txt says.
+ *   pace    seconds between two pages from one site (0 to 60; 0: no pause).
+ * A pipeline with no `web` reads as Kea's browser does in a chat: no robots.txt check, no pause.
+ * Never part of it, for any pipeline: solving a "prove you're human" check, passing as another browser, getting
+ * around a block. A block is said plainly in the run (logins/browserTools.cjs `stops`).
+ */
+const MAX_PACE = 60;
+function webOf(w) {
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
+  const pace = Number(w.pace);
+  return { robots: w.robots === true, pace: Number.isFinite(pace) && pace > 0 ? Math.min(MAX_PACE, Math.round(pace * 10) / 10) : 0 };
+}
+/** That choice in a short line for the person ('' when the pipeline doesn't say). */
+function webWords(p) {
+  const w = webOf(p && p.web);
+  if (!w) return '';
+  const pace = w.pace ? `${w.pace} s between pages` : 'no pause between pages';
+  return w.robots ? `Follows each site’s robots.txt, ${pace}` : `Reads pages whatever a site’s robots.txt says, ${pace}`;
+}
+
 /** The description file of a pipeline folder, and the folder of a description file. */
 const fileOf = (dir) => path.join(dir, FILE);
 const dirOf = (p) => (path.basename(String(p)).toLowerCase() === FILE ? path.dirname(String(p)) : String(p));
@@ -73,7 +96,7 @@ function writeText(file, text) {
 /**
  * A description made whole, or an Error in plain words. `d`: what the file (or the AI) gave.
  *   { name, about, triggers: [{ id, type, title, config }], steps: [{ id, title, about, engine, model, effort, size, after }],
- *     tools: [saved tool ids], builder: { engine, model } }
+ *     tools: [saved tool ids], builder: { engine, model }, web: { robots, pace } }
  */
 function check(d, { strict = true } = {}) {
   if (!d || typeof d !== 'object') throw new Error('A pipeline needs a description.');
@@ -128,6 +151,7 @@ function check(d, { strict = true } = {}) {
     triggers,
     steps,
     tools: [...new Set((Array.isArray(d.tools) ? d.tools : []).map((t) => String(t)).filter((t) => /^[a-z0-9_]{3,48}$/.test(t)))].slice(0, 40),
+    ...(webOf(d.web) ? { web: webOf(d.web) } : {}),
     ...(ENGINES.includes(engineOf(b.engine)) && engineOf(b.engine) ? { builder: { engine: String(b.engine), model: clip(String(b.model || ''), 80) } } : {}),
     ...(d.from && typeof d.from === 'object' ? { from: { file: clip(d.from.file, 200), ...(d.from.at ? { at: String(d.from.at) } : {}) } } : {}),
     ...(typeof d.madeAt === 'string' ? { madeAt: d.madeAt } : {})
@@ -180,7 +204,7 @@ function write(dir, d, { now = () => new Date() } = {}) {
     old = isPipeline(dir) ? read(dir) : null;
   } catch {}
   const steps = (Array.isArray(d.steps) ? d.steps : old ? old.steps : []).map((s) => ({ ...s }));
-  const whole = check({ ...(old ? { id: old.id, madeAt: old.madeAt, from: old.from, builder: old.builder, tools: old.tools, triggers: old.triggers, about: old.about } : {}), ...d, name: d.name || (old ? old.name : path.basename(dir)), steps });
+  const whole = check({ ...(old ? { id: old.id, madeAt: old.madeAt, from: old.from, builder: old.builder, tools: old.tools, triggers: old.triggers, about: old.about, web: old.web } : {}), ...d, name: d.name || (old ? old.name : path.basename(dir)), steps });
   const guide = d.instructions !== undefined ? String(d.instructions).trim() : old ? old.guide : '';
   if (guide.length < 40) throw new Error('A pipeline needs its instructions: what it is for, what good work looks like, what it must never do (instructions).');
   const texts = {};
@@ -205,7 +229,8 @@ function write(dir, d, { now = () => new Date() } = {}) {
 function hashOf(p) {
   const x = typeof p === 'string' ? read(p) : p;
   const h = crypto.createHash('sha256');
-  h.update(JSON.stringify({ about: x.about, triggers: x.triggers, steps: x.steps, tools: x.tools }));
+  // (`web` is left out of the text when the pipeline has none, so pipelines approved before it keep their approval.)
+  h.update(JSON.stringify({ about: x.about, triggers: x.triggers, steps: x.steps, tools: x.tools, web: x.web }));
   h.update('\n');
   h.update(x.guide);
   for (const s of x.steps) h.update(`\n# ${s.id}\n${x.stepText[s.id] || ''}`);
@@ -322,4 +347,4 @@ function unpack(dir, files) {
 /** What starts a pipeline, in words ("Schedule, New email" or "When you run it"). */
 const triggerWords = (p) => (p.triggers.length ? p.triggers.map((t) => t.title || TRIGGERS[t.type]).join(', ') : 'When you run it');
 
-module.exports = { FILE, GUIDE, STEPS, V, ENGINES, ENGINE_WORDS, engineOf, TRIGGERS, SIZES, EFFORTS, check, order, read, write, hashOf, freeDir, find, pack, unpack, safeRel, isPipeline, fileOf, dirOf, cleanName, slug, newId, triggerWords, readText, writeText, clip };
+module.exports = { FILE, GUIDE, STEPS, V, ENGINES, ENGINE_WORDS, engineOf, TRIGGERS, SIZES, EFFORTS, check, order, read, write, hashOf, freeDir, find, pack, unpack, safeRel, isPipeline, fileOf, dirOf, cleanName, slug, newId, triggerWords, webOf, webWords, readText, writeText, clip };

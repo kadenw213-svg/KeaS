@@ -161,7 +161,7 @@ export default function PipelineMap({ tab }: { tab: Tab; active: boolean }) {
     const text = () => {
       const d = now.current;
       if (!d) return '';
-      return [`# ${d.name}`, d.about, `Starts: ${d.starts || 'when asked'}`, d.guide, ...d.steps.map((s, i) => `## Step ${i + 1}: ${s.title} (${aiWords(s)})\n${d.stepText[s.id] || s.about || ''}`)].filter(Boolean).join('\n\n');
+      return [`# ${d.name}`, d.about, `Starts: ${d.starts || 'when asked'}`, d.web ? `Websites: ${d.web}` : '', d.guide, ...d.steps.map((s, i) => `## Step ${i + 1}: ${s.title} (${aiWords(s)})\n${d.stepText[s.id] || s.about || ''}`)].filter(Boolean).join('\n\n');
     };
     editorRegistry.set(tab.id, {
       // (Nothing to save: a pipeline's files are written when the AI saves it.)
@@ -281,6 +281,7 @@ export default function PipelineMap({ tab }: { tab: Tab; active: boolean }) {
       {!p.approved && (
         <div className="pm-note" data-testid="pipeline-needs-approval">
           <p>{p.everApproved ? 'It was changed since you approved it. It runs again once you approve it as it is now.' : 'It runs once you approve it. Read what it does; to change something, say so in its chat.'}</p>
+          {p.web && <p data-testid="pipeline-web">Websites: {p.web}.</p>}
           {p.notes.length > 0 && (
             <ul>
               {p.notes.map((n, i) => (

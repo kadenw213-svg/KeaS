@@ -169,7 +169,9 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   text, a picture only for pictures), and a saved site adapter that stops fitting is rewritten and tested by
   itself. Any page the person asks for is opened and read: a page is read once it holds still, `browser_read`
   scrolls and lists links, a feed reads as its items, a hidden tab plays nothing, a site's refusal is said with its
-  status, and `youtube_research` (`tools/builtin/youtube.cjs`) uses YouTube's API or its pages. No captcha is
+  status, and `youtube_research` (`tools/builtin/youtube.cjs`) uses YouTube's API or its pages; Kea sets each
+  person up with their own YouTube API key (`connect/youtubeKey.cjs`, `connect/googleCloudKey.cjs`). A pipeline
+  says how it reads websites (robots.txt or not, its pace: `logins/webRules.cjs`). No captcha is
   solved and no block is got around. Every tool call has a time limit and a read one retry; the watchdog nudges, restarts and only then ends a
   run that goes quiet. Two rules live in the gate, not in prompts: a step that read outside text (a page, an email,
   a comment) gets no password store, no codes and no email sent by itself; a big delete asks once. Paying happens

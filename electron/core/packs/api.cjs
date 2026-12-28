@@ -64,6 +64,8 @@ const SERVICES = {
   hopFetch: '../logins/hopFetch.cjs',
   adblock: '../logins/adblock.cjs',
   web: '../connect/web.cjs',
+  // How a run reads websites when what it runs for says (a pipeline's robots.txt choice and pace).
+  webRules: '../logins/webRules.cjs',
   // Notifications and triggers.
   notify: '../jobs/notify.cjs',
   pipelineTriggers: '../jobs/pipelineTriggers.cjs',
