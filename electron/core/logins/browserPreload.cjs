@@ -47,7 +47,7 @@ const { ipcRenderer } = require('electron');
   // (A player inside a shadow root keeps its events to itself: looked for every two seconds while hidden.)
   setInterval(stop, 2000);
   ipcRenderer.on('keaBrowser:hidden', (_e, v) => set(v));
-  ipcRenderer.invoke('keaBrowser:hidden').then(set, () => {});
+  ipcRenderer.send('keaBrowser:isHidden');
 })();
 
 (() => {

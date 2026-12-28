@@ -84,13 +84,23 @@ A wait lasts at most four minutes per tool call and answers "not yet"; the same 
 
 ## 5. The access order, and site adapters
 
-`read_site { url, want?, image? }` gets something from a site the cheapest exact way (`ladder.cjs`):
+`read_site { url, want?, links?, image? }` gets something from a site the cheapest exact way (`ladder.cjs`):
 
 1. **api**: a saved adapter for the site that calls the site's API;
 2. **connector**: a connection Kea has for the site's host, asked with its key (only to its own hosts);
 3. **page**: the page as text in the Kea browser, signed in as the person; a saved page adapter turns it into the
-   exact answer;
+   exact answer. The page is read once it holds still, and again before the tab closes when it had drawn almost
+   nothing; a feed (RSS, Atom) reads as its items; `links` adds the addresses of the page's links; a site that
+   refuses Kea (its HTTP status) is said in those words;
 4. **vision**: a picture of the page, only with `image: true`. Text is never read by looking at it.
+
+**Reading when asked** (owner, 2026-12-28: "I want the pages to be opened and scraped"). Any page the person asks
+for is opened and read, as many as the task takes. `browser_read` takes `scroll` (load what a page loads as it is
+scrolled; the read starts at what is new) and `links` (the page's links with their addresses, `match` to narrow
+them). A hidden tab plays no video or sound. `youtube_research` (`tools/builtin/youtube.cjs`) reads YouTube through
+its own API on the person's connection, counted against the day's allowance, and through YouTube's pages without
+one; a transcript always comes from the video's page. What stays fixed: no captcha solving, no disguise, no getting
+around a block. A check counts only when it shows (`wall`: it is the page; else a box on a page that reads).
 
 A **site adapter** is a saved tool (`save_tool`) tagged `adapter`, with the site in `hosts`. Tagged `page` too, it
 gets `{ want, url, page: { url, title, text, links } }`; otherwise `{ want, url }` and calls the API itself.

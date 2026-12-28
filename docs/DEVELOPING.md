@@ -167,7 +167,10 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   the site emails) and makes accounts by itself, and hands a window to the person only for a "prove you're human"
   check or a password it doesn't know yet. `read_site` reads a site by the access order (API, connection, page as
   text, a picture only for pictures), and a saved site adapter that stops fitting is rewritten and tested by
-  itself. Every tool call has a time limit and a read one retry; the watchdog nudges, restarts and only then ends a
+  itself. Any page the person asks for is opened and read: a page is read once it holds still, `browser_read`
+  scrolls and lists links, a feed reads as its items, a hidden tab plays nothing, a site's refusal is said with its
+  status, and `youtube_research` (`tools/builtin/youtube.cjs`) uses YouTube's API or its pages. No captcha is
+  solved and no block is got around. Every tool call has a time limit and a read one retry; the watchdog nudges, restarts and only then ends a
   run that goes quiet. Two rules live in the gate, not in prompts: a step that read outside text (a page, an email,
   a comment) gets no password store, no codes and no email sent by itself; a big delete asks once. Paying happens
   only after the person approved that one purchase in Kea (`logins/checkout.cjs`, `src/core/pay/`; stage 15,

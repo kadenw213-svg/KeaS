@@ -4,7 +4,12 @@
 // - One signed-in profile (`persist:kea-browser`): sign in to a site once and every task, chat, pipeline and
 //   unattended run uses it, on every engine. Ads and trackers are blocked in it (adblock.cjs).
 // - Tabs are hidden windows, at most MAX_TABS. Reading and clicking happen out of sight. A page that doesn't load or
-//   stops answering is refreshed once before anything is said.
+//   stops answering is refreshed once before anything is said. A page is read once it holds still (`settle`), and a
+//   hidden tab plays no video or sound (`quietTab`).
+// - Reading when asked (owner, 2026-12-28): any page the person asks for is opened and read. `scroll` loads what a
+//   page loads as it is scrolled, `read` with `links` gives the addresses on it, a feed reads as its items. What the
+//   site answered goes with every read (`watchLoads`): a refusal is said, never passed off as a blank page. Kea
+//   solves no check, wears no disguise (the `noDisguise` tests) and gets around no block.
 // - Saved sign-ins (the password store, vault.cjs): a sign-in the person types in one of these windows is kept once it
 //   has worked (browserPreload.cjs), and so is the password Kea makes for an account it opens for them. Kea fills them
 //   into that site's sign-in boxes itself, only on that site; the AI never sees the password, and no box the page
@@ -542,9 +547,12 @@ function session() {
     if (t && t.strip && t.strip.choice && String(id) === String(t.strip.choice.id)) t.answered = String(id);
   });
   // (A frame asks whether its tab is hidden, where nothing plays: browserPreload.cjs. Any frame of a tab may ask.)
-  ipcMain.handle('keaBrowser:hidden', (e) => {
+  // (Answered to the frame that asked, and only with whether its own tab is hidden.)
+  ipcMain.on('keaBrowser:isHidden', (e) => {
     const t = [...tabs.values()].find((x) => !x.win.isDestroyed() && x.win.webContents === e.sender);
-    return !!t && quietTab(t);
+    try {
+      e.reply('keaBrowser:hidden', !!t && quietTab(t));
+    } catch {}
   });
   return ses;
 }
