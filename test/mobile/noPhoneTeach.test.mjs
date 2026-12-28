@@ -9,7 +9,7 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 test('the phone has no tutor: no lesson code, no Teach me this, no lesson sheet', () => {
   assert.ok(!existsSync(new URL('../../mobile/src/teachPhone.ts', import.meta.url)), 'teachPhone.ts is gone');
   const study = read('mobile/src/ui/Study.tsx');
-  for (const gone of ['teachPhone', 'LessonSheet', 'Teach me this', 'hubRequest', 'packs/school/ui/lesson']) assert.ok(!study.includes(gone), `Study.tsx still has ${gone}`);
+  for (const gone of ['teachPhone', 'LessonSheet', 'Teach me this', 'hubRequest', 'LessonDoc', 'LessonEnvContext']) assert.ok(!study.includes(gone), `Study.tsx still has ${gone}`);
   assert.ok(!/\.lsheet/.test(read('mobile/src/app.css')), 'no lesson sheet styles left');
   assert.ok(!/saveLesson|lessonsOf/.test(read('mobile/src/data/study.ts')), 'the phone writes no lessons');
 });
