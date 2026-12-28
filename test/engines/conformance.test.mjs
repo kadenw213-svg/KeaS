@@ -125,6 +125,10 @@ const jobs = jobsIndex.open({
   governor: gov,
   vault: () => ({ vault: { project: () => home, brief: { read: () => ({ text: '' }) } }, projectFor: () => '', op: async () => true }),
   choice: () => ({ engine: 'claude-code', model: '', effort: 'medium' }),
+  // (Each job here names the engine under test, and a stand-in program has no sign-in to read. Asked for real, it
+  // would read as signed out and the job would move to the chosen engine, here the real Claude Code. That move is
+  // tested in test/jobs/jobs.test.mjs.)
+  status: null,
   said: () => '',
   emit: (ev) => jobEvents.push(ev),
   connectors: false

@@ -84,6 +84,12 @@ const realClaudeFinder = claudeCode.findClaude;
 claudeCode.findClaude = async () => standIn('fakeClaude.cjs');
 process.env.KEA_ENGINE_CODEX = JSON.stringify(standIn('fakeCodex.cjs'));
 process.env.KEA_ENGINE_GEMINI = JSON.stringify(standIn('fakeGemini.cjs'));
+// (The stand-in Gemini reads as signed in, as Kea tells it: a sign-in was chosen and one is there. A step that names
+// an AI that isn't signed in runs on the chosen AI instead: test/jobs/jobs.test.mjs.)
+process.env.GEMINI_CLI_HOME = path.join(dir, 'gemini-home');
+fs.mkdirSync(path.join(dir, 'gemini-home', '.gemini'), { recursive: true });
+fs.writeFileSync(path.join(dir, 'gemini-home', '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
+fs.writeFileSync(path.join(dir, 'gemini-home', '.gemini', 'oauth_creds.json'), '{}');
 
 after(async () => {
   claudeCode.findClaude = realClaudeFinder;

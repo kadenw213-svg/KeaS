@@ -110,7 +110,8 @@ function setup(o = {}) {
     now: () => s.t,
     adapter: s.adapter,
     governor: s.gov,
-    choice: () => ({ engine: 'claude-code', model: 'claude-opus-5-5', effort: 'high' }),
+    choice: o.choice || (() => ({ engine: 'claude-code', model: 'claude-opus-5-5', effort: 'high' })),
+    ...(o.status ? { status: o.status, engineName: (id) => ({ 'claude-code': 'Claude Code', codex: 'Codex' })[id] || id } : {}),
     project: (chat, name) => (name === 'Nowhere' ? null : { id: name || 'Media', name: name || 'Media', dir: name ? path.join(dir, name) : projectDir }),
     brief: () => s.brief,
     standing: () => s.standing || [],
@@ -605,4 +606,74 @@ test('the tools: an ordinary chat gets job_start and job_send always loaded; a j
   // Held back at the soft limit: the tool says why, so the chat can tell the person.
   s.feed['claude-code'] = { fiveHour: win(0.9, HOUR), week: null };
   assert.match(await run('job_start', { goal: 'Another one.' }), /^Job j[0-9a-f]{5} “Another one\.” is waiting to start: The 5-hour limit is 90% used\. It starts by itself\. Tell the person\.$/);
+});
+
+// ---------- An AI that was named for a job and is no longer there (the person switched AIs) ----------
+test('a job named for an AI that isn’t signed in any more runs on the AI the person has chosen now, and says so; a ready one stays where it was named', async () => {
+  const state = { codex: { installed: true, loggedIn: false } };
+  const asked = [];
+  const s = setup({ status: async (id) => (asked.push(id), state[id] || { installed: true, loggedIn: true }) });
+  const j = s.jobs.start({ goal: 'Write the digest.', engine: 'codex', model: 'gpt-5.1' }, { chat: 'tab-1' });
+  assert.equal(j.state, 'queued', 'it waits a moment while Kea asks whether that AI is ready');
+  await settle();
+  const run = s.adapter.last();
+  assert.deepEqual([run.spec.engine, run.spec.model], ['claude-code', 'claude-opus-5-5'], 'it runs on the chosen AI and its model, not the one it named');
+  const got = s.jobs.get(j.id);
+  assert.deepEqual([got.state, got.engine, got.model], ['running', 'claude-code', 'claude-opus-5-5']);
+  assert.equal(got.note, 'On Claude Code, because Codex isn’t signed in on this PC.');
+  assert.deepEqual(s.types(j.id).slice(0, 2), ['moved', 'started']);
+  assert.equal(s.events.find((e) => e.type === 'moved').text, got.note);
+  run.finish({ text: 'Done.' });
+  await settle();
+  assert.equal(s.jobs.get(j.id).state, 'done');
+  assert.match(s.jobs.takeNews('tab-1'), /On Claude Code, because Codex isn’t signed in on this PC\./, 'the chat’s AI hears of it with the job’s result');
+
+  // Not set up at all: the same, in its own words.
+  state.codex = { installed: false, loggedIn: false };
+  const k = s.jobs.start({ goal: 'Again.', engine: 'codex' }, { chat: 'tab-1' });
+  await settle();
+  assert.equal(s.jobs.get(k.id).note, 'On Claude Code, because Codex isn’t set up on this PC.');
+  s.adapter.last().finish({ text: 'Done.' });
+  await settle();
+
+  // Signed in again: a job that names it runs on it, with nothing said.
+  state.codex = { installed: true, loggedIn: true };
+  const l = s.jobs.start({ goal: 'Once more.', engine: 'codex', model: 'gpt-5.1' }, { chat: 'tab-1' });
+  await settle();
+  assert.deepEqual([s.adapter.last().spec.engine, s.adapter.last().spec.model, s.jobs.get(l.id).note], ['codex', 'gpt-5.1', undefined]);
+  s.adapter.last().finish({ text: 'Done.' });
+  await settle();
+
+  // The chosen AI itself is never asked about (it says what is missing when it runs), and starts at once.
+  asked.length = 0;
+  const m = s.jobs.start({ goal: 'On the chosen AI.' }, { chat: 'tab-1' });
+  assert.equal(m.state, 'running');
+  assert.deepEqual(asked, []);
+});
+
+test('a job that was going on an AI that is gone when Kea starts again carries on with the chosen AI, from what it had reported', async () => {
+  const state = {};
+  let choice = { engine: 'codex', model: '', effort: 'medium' };
+  const status = async (id) => state[id] || { installed: true, loggedIn: true };
+  const s = setup({ status, choice: () => choice });
+  const j = s.jobs.start({ goal: 'Build the sheet.' }, { chat: 'tab-1' });
+  await settle();
+  const first = s.adapter.last();
+  assert.equal(first.spec.engine, 'codex');
+  first.work(1000);
+  s.jobs.report(`job:${j.id}`, 'Header row written');
+  // Kea closes; the person signs out of Codex and picks Claude Code; Kea starts again.
+  s.jobs.flush();
+  state.codex = { installed: true, loggedIn: false };
+  choice = { engine: 'claude-code', model: '', effort: 'medium' };
+  const s2 = setup({ file: s.file, adapter: s.adapter, status, choice: () => choice });
+  assert.equal(s2.jobs.resumeAll(), 1);
+  await settle();
+  const second = s2.adapter.last();
+  assert.notEqual(second, first);
+  assert.equal(second.spec.engine, 'claude-code');
+  assert.equal(second.resumed, null, 'the other AI’s conversation can’t be carried on: the job starts from its goal');
+  assert.match(second.spec.content[0].text, /The job: Build the sheet\./);
+  assert.match(second.spec.content[0].text, /Header row written/);
+  assert.equal(s2.jobs.get(j.id).note, 'On Claude Code, because Codex isn’t signed in on this PC.');
 });

@@ -74,7 +74,9 @@ function records(jobs, o = {}) {
         if (typed && !GO.test(typed)) return { ok: false, text: 'Not started: this is a large job, and the person hasn’t said to build yet. Lay out the plan, ask what is still open, and start it when they say to go ahead.' };
         const j = jobs.start(input, { chat: chatOf(ctx) });
         const fixed = j.goalFixed ? ' Kea changed the goal: it told the job to work Google in Kea’s browser, where Google refuses sign-in, so it now names Kea’s Google tools instead.' : '';
-        if (j.state === 'queued') return `Job ${j.id} “${j.title}” is waiting to start: ${j.wait?.why || 'other jobs are running'} It starts by itself. Tell the person.${fixed}`;
+        // (Held back by a limit or by other jobs. One that only waits the moment Kea takes to ask whether the AI it
+        // names is still there has started, as far as the chat is concerned.)
+        if (j.state === 'queued' && j.wait) return `Job ${j.id} “${j.title}” is waiting to start: ${j.wait?.why || 'other jobs are running'} It starts by itself. Tell the person.${fixed}`;
         return `Started job ${j.id} “${j.title}”. It reports in this chat. Answer the person now; don’t wait for it.${fixed}`;
       }
     },
@@ -107,7 +109,7 @@ function records(jobs, o = {}) {
       input_schema: { type: 'object', properties: { job: { type: 'string' } }, required: ['job'] },
       run(input) {
         const j = jobs.status(input.job);
-        const out = [line(j, now()), `Goal: ${j.goal.length > 400 ? `${j.goal.slice(0, 400)}…` : j.goal}`, `Used ${k(j.used)} of ${k(j.budget)} tokens in ${j.steps} step${j.steps === 1 ? '' : 's'} on ${j.engine}${j.model ? ` (${j.model})` : ''}.`];
+        const out = [line(j, now()), `Goal: ${j.goal.length > 400 ? `${j.goal.slice(0, 400)}…` : j.goal}`, `Used ${k(j.used)} of ${k(j.budget)} tokens in ${j.steps} step${j.steps === 1 ? '' : 's'} on ${j.engine}${j.model ? ` (${j.model})` : ''}.${j.note ? ` ${j.note}` : ''}`];
         if (j.lines.length) out.push(`Reported:\n${j.lines.map((l) => `- ${l}`).join('\n')}`);
         if (j.result) out.push(`Result: ${j.result}`);
         if (j.files && j.files.length) out.push(`Files it saved (full paths; open_file or the file tools open them as they are):\n${j.files.map((f) => `- ${f}`).join('\n')}`);

@@ -39,7 +39,10 @@ has been told of it (it was saved or sent there).
 
 - **Every step names its engine and model** (`claude-code`, `codex`, `gemini-cli`, `antigravity`, `api`,
   `kea-account`; a model of `''` is that engine's own default). A step saved without one gets the AI chosen in Kea at
-  that moment, written into the file, so a pipeline never changes AI by itself.
+  that moment, written into the file, so a pipeline never changes AI by itself. The one exception (2026-12-28): a step
+  whose AI isn't installed or signed in on this PC any more runs on the AI chosen now, and the run's step says so
+  (`note`, shown with the step on the map and in `pipeline_read`). The file isn't changed and the approval holds, so
+  the step is back on its own AI once that one is connected again (`stage10.md`, section 1).
 - **`builder`** is the AI that builds and repairs what the pipeline needs (Settings → AI → Which AI does what →
   Building), chosen apart from the steps' AIs.
 - **`triggers`** use the trigger service's types and settings unchanged (`schedule`, `folder`, `gform`, `gsheet`,

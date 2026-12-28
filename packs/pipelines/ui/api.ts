@@ -33,6 +33,8 @@ export interface RunStep {
   result?: string;
   error?: string;
   line?: string;
+  /** Said when the step ran on another AI than the one it names (that one wasn't installed or signed in). */
+  note?: string;
   files?: string[];
   startedAt?: number;
   endedAt?: number;

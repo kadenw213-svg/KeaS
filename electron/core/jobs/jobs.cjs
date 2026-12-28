@@ -218,6 +218,7 @@ function createJobs(o) {
     ...(j.error ? { error: j.error } : {}),
     engine: j.engine,
     model: j.model || '',
+    ...(j.note ? { note: j.note } : {}),
     priority: j.priority,
     ...(j.pack ? { pack: j.pack } : {}),
     ...(j.role ? { role: j.role } : {}),
@@ -345,7 +346,8 @@ function createJobs(o) {
     saveNow();
     tick();
     // (Held back by a limit or by the jobs already running: said once, with why.)
-    if (j.state === 'queued') emit('queued', j, { text: j.wait?.why || '' });
+    // (Not one that only waits the moment it takes to ask whether its AI is still there.)
+    if (j.state === 'queued' && !asking.has(j.id)) emit('queued', j, { text: j.wait?.why || '' });
     return { ...view(j), ...(fixed ? { goalFixed: true } : {}) };
   }
 
@@ -361,6 +363,52 @@ function createJobs(o) {
 
   const runningCount = () => [...jobs.values()].filter((j) => j.state === 'running').length;
 
+  // ---------- A job named for an AI the person no longer has ----------
+  // A job runs on the AI it names: a pipeline's step on its own, a job a chat started on the AI chosen then. The
+  // person may have switched since (signed out of that one, or never set it up on this PC). So before a job starts
+  // or carries on with an AI that isn't the one chosen now, Kea asks whether that AI is installed and signed in
+  // (o.status). When it isn't, the job runs on the chosen AI and says so in one line (its `note`); what named the
+  // AI (a pipeline's file) is left as it is, so it runs there again once that AI is back.
+  const asking = new Set(); // job ids being asked about
+  const asked = new Set(); // job ids whose AI answered, until they begin
+  const choiceNow = () => (o.choice ? o.choice() : { engine: 'kea-account', model: '' });
+  /** Whether a job's AI is another than the person's choice now (Kea's included AI is never a place to move to). */
+  function elsewhere(j) {
+    if (!o.status) return false;
+    const c = choiceNow();
+    return !!c.engine && c.engine !== 'kea-account' && c.engine !== j.engine;
+  }
+  function whetherReady(j) {
+    asking.add(j.id);
+    const engine = j.engine;
+    Promise.resolve()
+      .then(() => o.status(engine))
+      .catch(() => null)
+      .then((st) => {
+        asking.delete(j.id);
+        if (jobs.get(j.id) !== j || !(j.state === 'queued' || j.state === 'paused')) return;
+        asked.add(j.id);
+        // (An engine that can't say is taken as ready: it says what is missing when it runs.)
+        if (st && (st.installed === false || st.loggedIn === false) && j.engine === engine && elsewhere(j)) moveToChoice(j, st);
+        tick();
+      });
+  }
+  function moveToChoice(j, st) {
+    const c = choiceNow();
+    const name = (id) => (o.engineName && o.engineName(id)) || id;
+    j.note = `On ${name(c.engine)}, because ${name(j.engine)} ${st.installed === false ? 'isn’t set up' : j.engine === 'api' ? 'isn’t connected' : 'isn’t signed in'} on this PC.`;
+    j.engine = c.engine;
+    j.model = c.model || '';
+    // (A conversation belongs to the AI that holds it: here the job starts from its goal and what it had reported.)
+    if (j.session) {
+      j.session = null;
+      j.fresh = true;
+    }
+    saveSoon();
+    emit('moved', j, { text: j.note });
+    tell(j, j.note);
+  }
+
   /** Start what may start, carry on what was paused for a limit that has lifted. Called whenever something changes. */
   function tick() {
     // (A reading that moved while a job's own conversation was quiet: its sub-agents at work, a long tool call.)
@@ -369,6 +417,12 @@ function createJobs(o) {
     for (const j of waiting) {
       if (j.state === 'paused' && j.pause.resumeAt > now()) {
         G.wakeBy(j.pause.resumeAt);
+        continue;
+      }
+      // (Named for an AI that isn't the person's choice now: whether that one is still there is asked first.)
+      if (asking.has(j.id)) continue;
+      if (elsewhere(j) && !asked.has(j.id)) {
+        whetherReady(j);
         continue;
       }
       // (Work is about to depend on this engine's reading: an old one is asked for again.)
@@ -389,6 +443,7 @@ function createJobs(o) {
 
   /** Run a job's next stretch: its first message, or the conversation carried on. */
   function begin(j, { note = '' } = {}) {
+    asked.delete(j.id);
     const wasPaused = j.state === 'paused';
     const resume = !!j.session && !j.fresh;
     const said = [];

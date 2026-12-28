@@ -18,6 +18,14 @@ A job is one engine run (and its follow-ups) with its own conversation, started 
 - It runs on any engine. Claude Code and Codex work in the project's folder with their own file tools (`cwd`); other
   engines reach the project's files through `find_tools` / `use_tool` with `project`. A job has Kea's main-process
   tools (web, connections, the vault) but no window tools: it never touches the open editor.
+- **A job named for an AI the person no longer has runs on the AI chosen now** (2026-12-28, `jobs.cjs` `whetherReady`).
+  Before a job starts or carries on with an engine that isn't the chosen one, Kea asks that engine whether it is
+  installed and signed in (`adapter.status`). When it isn't, the job runs on the chosen engine and its model, its
+  `note` says so in one line ("On Codex, because Claude Code isn’t signed in on this PC."), a `moved` event goes out
+  and the parent chat's AI is told. A conversation the other engine held isn't carried on: the job starts from its
+  goal with what it had reported. The chosen engine itself is never asked (it says what is missing when it runs), and
+  Kea's included AI is never moved to. Whatever named the engine (a pipeline's file, a setting) is left as it is, so
+  the job runs there again once that AI is back.
 - A job can't start jobs. Claude Code may use its own sub-agents inside a job.
 - Usage is recorded to KeaC under the feature `job` (a pack's: `<pack>:job` or the feature it names).
 

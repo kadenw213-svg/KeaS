@@ -190,3 +190,25 @@ test('the store: which pipelines there are, notes until the approval, triggers t
   fs.rmSync(far.dir, { recursive: true });
   assert.deepEqual(again.all([path.join(home, 'Media')]), [p.dir], 'a folder that is gone is forgotten');
 });
+
+test('a step whose AI isn’t there any more: the run shows the AI it ran on and why, in one line; the pipeline’s file still names its own', async () => {
+  const { p, store, jobs, runner } = setup();
+  store.approve(p);
+  const before = fs.readFileSync(p.file, 'utf8');
+  const run = runner.start(p.dir);
+  const [a] = jobs.started;
+  assert.equal(a.engine, 'gemini-cli', 'the job is asked for on the AI the step names');
+  // The core finds that AI isn't signed in and runs the job on the chosen one (electron/core/jobs/jobs.cjs).
+  Object.assign(a, { engine: 'codex', model: 'gpt-5.1', note: 'On Codex, because Gemini CLI isn’t signed in on this PC.' });
+  jobs.say(a.id, 'moved', a.note);
+  const s = runner.get(run.id).steps[0];
+  assert.deepEqual([s.state, s.engine, s.model, s.note], ['running', 'codex', 'gpt-5.1', 'On Codex, because Gemini CLI isn’t signed in on this PC.']);
+  jobs.finish(a.id, 'Five ideas.');
+  jobs.finish(jobs.started[1].id, 'Wrote Ideas.md.');
+  await runner.wait(run.id);
+  const done = runner.get(run.id);
+  assert.deepEqual(done.steps.map((x) => [x.state, x.engine, x.note]), [['done', 'codex', 'On Codex, because Gemini CLI isn’t signed in on this PC.'], ['done', 'claude-code', undefined]]);
+  assert.equal(fs.readFileSync(p.file, 'utf8'), before, 'nothing saved was changed');
+  assert.equal(F.read(p.dir).steps[0].engine, 'gemini-cli', 'the step runs on its own AI again when that one is back');
+  assert.equal(store.isApproved(F.read(p.dir)), true, 'and the approval still holds');
+});

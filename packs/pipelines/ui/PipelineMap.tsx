@@ -109,6 +109,7 @@ function StepDetail({ p, id, run }: { p: Detail; id: string; run: Run | null }) 
             {took(r) ? ` · ${took(r)}` : ''}
             {r.cost ? ` · ${money(r.cost)}` : ''}
           </p>
+          {r.note && <p className="pm-quiet" data-testid="pipeline-step-note">{r.note}</p>}
           {r.error ? <p className="bad">{r.error}</p> : r.state === 'running' && r.line ? <p className="pm-quiet">{r.line}</p> : r.result ? <p className="pm-result">{r.result}</p> : null}
           {!!r.files?.length && (
             <ul className="pm-files">

@@ -212,6 +212,10 @@ function createRunner(o) {
     if (ev.type === 'paused') {
       run.state = 'paused';
       run.pause = { why: clip(ev.job.pause?.why || ev.text || 'A limit was reached.', 300), resumeAt: ev.job.pause?.resumeAt || null, budget: ev.job.pause?.reason === 'budget' };
+    } else if (ev.type === 'moved') {
+      // (The step's AI isn't installed or signed in on this PC any more, so the core ran its job on the AI the person
+      // has chosen now. The run says which and why; the pipeline's file keeps the AI the step names.)
+      Object.assign(step, { engine: ev.job.engine, model: ev.job.model || '', note: clip(ev.job.note || ev.text || '', 200) });
     } else if (ev.type === 'resumed' || ev.type === 'started') {
       run.state = 'running';
       delete run.pause;

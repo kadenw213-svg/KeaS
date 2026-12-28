@@ -132,7 +132,7 @@ function records(o) {
         if (input.run) {
           const r = p.runList.find((x) => x.id === String(input.run));
           if (!r) return `“${p.name}” has no run ${input.run}. Its runs: ${p.runList.map((x) => x.id).join(', ') || 'none'}.`;
-          return [runLine(r), ...r.steps.map((s) => `  ${s.title} [${W[s.engine] || s.engine}${s.model ? ` ${s.model}` : ''}]: ${s.state}${s.cost ? `, ${money(s.cost)}` : ''}${s.error ? `. ${s.error}` : s.result ? `\n    ${String(s.result).replace(/\n/g, '\n    ')}` : ''}`)].join('\n').slice(0, 12000);
+          return [runLine(r), ...r.steps.map((s) => `  ${s.title} [${W[s.engine] || s.engine}${s.model ? ` ${s.model}` : ''}]: ${s.state}${s.note ? ` (${s.note})` : ''}${s.cost ? `, ${money(s.cost)}` : ''}${s.error ? `. ${s.error}` : s.result ? `\n    ${String(s.result).replace(/\n/g, '\n    ')}` : ''}`)].join('\n').slice(0, 12000);
         }
         return [
           lineOf(p, W),

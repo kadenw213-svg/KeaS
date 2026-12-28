@@ -45,6 +45,10 @@ function open(o) {
     },
     bind: (jobChat, project) => void vault().op('chat:project', { chat: jobChat, project }),
     ready: () => ready,
+    // (A job named for an AI that isn't the one chosen now: is that one still installed and signed in? jobs.cjs.)
+    // (`status: null` leaves it out: a test on stand-in programs, which have no sign-in to read.)
+    status: 'status' in o ? o.status : (id) => (o.adapter || adapter()).status?.(id),
+    engineName: (id) => require('../engine/install.cjs').LABELS[id] || { api: 'your own AI', 'kea-account': 'Kea’s AI' }[id] || id,
     said: o.said || ((chat) => require('../tools/index.cjs').said(chat)),
     emit:
       o.emit ||
