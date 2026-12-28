@@ -231,6 +231,11 @@ test('a chat’s turn or a job in a folder, on Claude Code or Codex: the project
   assert.deepEqual(Object.keys(s.hooks).sort(), ['PreToolUse', 'Stop'], 'the note is in the chat’s instructions, so no hook brings it');
   const stepSettings = JSON.parse(flag(plan.planArgs(step, '{"mcpServers":{}}', false), '--settings'));
   assert.ok(stepSettings.permissions.deny.includes('Read(**/.env)') && !stepSettings.hooks, 'a pipeline’s step: the hard rules, no check');
+  // A voice call starts from planArgs, not the adapter: the same lines (added to Claude Code's own), rules and check.
+  const call = plan.planArgs({ ...spec, session: '11111111-1111-4111-8111-111111111111' }, '{"mcpServers":{}}', false, false, true);
+  assert.match(flag(call, '--append-system-prompt'), /^KEA\n\nWorking in this project’s folder:/);
+  assert.deepEqual(Object.keys(JSON.parse(flag(call, '--settings')).hooks).sort(), ['PreToolUse', 'Stop']);
+  assert.equal(flag(plan.planArgs(next, '{"mcpServers":{}}', false), '--system-prompt'), next.system, 'a turn that has them already gets them once');
   // No folder: the command line is what it was.
   const plain = plan.planArgs({ system: 's', chat: 'tab-1' }, '{"mcpServers":{}}', false);
   assert.equal(flag(plain, '--settings'), JSON.stringify({ permissions: { ask: ['mcp__claude-in-chrome'] } }));

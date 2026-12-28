@@ -143,6 +143,8 @@ async function start(spec) {
     const cwd = E.workspaceOf(run);
     conn = await require('../tools/server.cjs').openRun({ scope: { tab: String(spec.tab || chat), call: true }, chat, mode: 'full' });
     const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+    // (The listener the project's check posts to: engine/sessionRules.cjs.)
+    await require('../engine/sessionRules.cjs').ready();
     const args = E.planArgs(run, mcp, withConnectors, withChrome, true);
     // (Claude Code's own web tools and the person's connectors run in a call without passing Kea's gate, so the call
     // counts as having read text from outside from its start: the password store and sign-in codes stay closed to

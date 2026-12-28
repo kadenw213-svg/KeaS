@@ -268,13 +268,14 @@ test('a call’s command line is a chat turn’s, opened with /voice call: same 
   assert.ok(call.includes('--restricted') && turn.includes('--restricted'));
   assert.ok(!call.includes('--strict-mcp-config'), 'the person’s connectors come along');
   assert.match(optionOf(call, '--allowedTools'), /^mcp__kea,/);
-  assert.equal(optionOf(call, '--append-system-prompt'), 'KEA’S INSTRUCTIONS', 'added to Claude Code’s own instructions, which its call needs');
+  // (Then the lines a project's folder adds, as a chat's turn there gets them: engine/sessionRules.cjs.)
+  assert.match(optionOf(call, '--append-system-prompt'), /^KEA’S INSTRUCTIONS\n\nWorking in this project’s folder:\n/, 'added to Claude Code’s own instructions, which its call needs');
   assert.equal(optionOf(call, '--session-id'), spec.session);
   assert.ok(!turn.includes('--session-id'));
   // Their own Chrome, when they turned it on: the server and the rule that makes its tools ask.
   const withChrome = plan.planArgs(spec, '{}', false, true, true);
   assert.ok(withChrome.includes('--chrome') && withChrome.includes('--strict-mcp-config'));
-  assert.equal(optionOf(withChrome, '--settings'), chrome.GATE[1]);
+  assert.deepEqual(JSON.parse(optionOf(withChrome, '--settings')).permissions.ask, JSON.parse(chrome.GATE[1]).permissions.ask);
   assert.ok(optionOf(withChrome, '--append-system-prompt').endsWith(chrome.SYSTEM));
   assert.ok(!call.includes('--chrome'));
   // Long instructions go in a file (Windows' command-line limit), as a turn's do.
@@ -307,8 +308,11 @@ test('in the main process: the call gets Kea’s tool server and the chat’s co
   const mcp = JSON.parse(optionOf(argv, '--mcp-config'));
   assert.match(mcp.mcpServers.kea.url, /^http:\/\/127\.0\.0\.1:\d+\//);
   assert.match(mcp.mcpServers.kea.headers.Authorization, /^Bearer [0-9a-f]{48}$/);
-  assert.equal(optionOf(argv, '--append-system-prompt'), 'KEA’S INSTRUCTIONS');
-  assert.deepEqual(JSON.parse(optionOf(argv, '--settings')), { permissions: { ask: ['mcp__claude-in-chrome'] } });
+  assert.match(optionOf(argv, '--append-system-prompt'), /^KEA’S INSTRUCTIONS\n\nWorking in this project’s folder:\n/);
+  // (One --settings: the gate's rule, and the hard rules every run in a folder gets.)
+  const settings = JSON.parse(optionOf(argv, '--settings'));
+  assert.deepEqual(settings.permissions.ask, ['mcp__claude-in-chrome']);
+  assert.ok(settings.permissions.deny.includes('Read(**/.env)') && !settings.hooks, 'no check in this project: nothing posts to Kea');
   assert.ok(argv.includes('--restricted') && !argv.includes('-p'));
   assert.equal(fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('cwd ')).slice(4).toLowerCase(), fs.realpathSync(folder).toLowerCase(), 'it runs in the project’s folder');
   // What the person said out loud is their own message for the gate; and the call counts as having read the web.

@@ -112,7 +112,10 @@ function planArgs(spec, mcp, connectors = false, chrome = false, call = false) {
   // the gate answers (files in the folder and commands there: yes; a connector that only reads or makes a draft: yes;
   // one that sends, posts, deletes or pays: the person is asked in the chat). Otherwise nothing else may run at all.
   const asks = !!ws || connectors || chrome;
-  const system = chrome ? `${String(spec.system || '')}\n\n${claudeChrome.SYSTEM}` : spec.system;
+  // (In a project's folder, the project's lines come after Kea's own: sessionRules.cjs. A chat's turn has them from
+  // the adapter already; a call starts here, so they are added here too, once.)
+  const own = sessionRules.folderOf(spec) && !sessionRules.off() ? sessionRules.engineSystem(spec.system, ws) : spec.system;
+  const system = chrome ? `${String(own || '')}\n\n${claudeChrome.SYSTEM}` : own;
   const args = [
     // (The command that opens the call comes before every option: after one it would be read as that option's value.)
     ...(call ? ['/voice call'] : ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']),
