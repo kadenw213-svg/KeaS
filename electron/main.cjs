@@ -66,6 +66,8 @@ app.whenReady().then(() => {
   require('./core/vault/figures.cjs').register();
   require('./core/engine/adapter.cjs').register({ getWindow });
   require('./core/engine/turn.cjs').register();
+  // (What a Claude Code or Codex run in a project's folder is given: its guidelines, check and hard rules.)
+  require('./core/engine/sessionRules.cjs').register();
   // Kea's chats, kept by project (docs/contracts/stage5.md).
   require('./core/chats/index.cjs').register({ getWindow });
   require('./core/engine/ownAi.cjs').register();

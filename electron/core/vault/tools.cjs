@@ -46,6 +46,7 @@ function records(api) {
   const chatOf = (ctx) => String(ctx?.chat || ctx?.scope?.chat || ctx?.scope?.tab || '');
   const hitLine = (h, here) => `- ${h.kind === 'note' ? `note ${h.id}` : h.kind === 'attached' ? `attached:${h.id}` : h.kind === 'site' || h.kind === 'app' ? `${h.kind} ${h.id}` : h.kind}${h.project !== here ? ` (project ${h.project || 'Home'})` : ''} “${h.title}”${h.linkedFrom ? ` (linked from ${h.linkedFrom})` : ''}: ${h.snippet}`;
 
+  const standing = (p) => standingOf(vault, p);
   /** The brief, what is attached and the notes there are: what a chat starts from. */
   function overview(p, max = 4000) {
     const brief = vault.brief.read(p).text.trim();
@@ -53,7 +54,7 @@ function records(api) {
     const notes = vault.notes.list(p);
     const topic = notes.filter((n) => n.kind === 'note' || n.kind === 'file');
     const others = notes.length - topic.length;
-    const parts = [`Project: ${p.name}`, brief ? `Brief:\n${brief}` : 'Brief: none yet. (Write one with vault_write, note "brief": what this project is, in a few lines.)'];
+    const parts = [`Project: ${p.name}`, brief ? `Brief:\n${brief}` : 'Brief: none yet. (Write one with vault_write, note "brief": what this project is, in a few lines.)', ...standing(p)];
     if (items.length) parts.push(`Attached (${items.length}):\n${items.slice(0, 40).map((i) => `- ${i.title} [${i.kind}${i.gone ? ', missing' : ''}] attached:${i.id}`).join('\n')}`);
     if (topic.length) parts.push(`Notes (${topic.length}):\n${topic.slice(0, 60).map((n) => `- ${n.id}: ${n.title}${n.stale ? ' (may be out of date)' : ''}`).join('\n')}`);
     if (others) parts.push(`Also ${others} older session, pipeline and card note${others === 1 ? '' : 's'} (vault_search finds them).`);
@@ -122,6 +123,8 @@ function records(api) {
         const direct = googleOf(/^https?:\/\//i.test(name) ? { ref: { url: name } } : { path: name });
         if (direct) return readGoogle(direct, name, ctx);
         if (/^brief$/i.test(name)) return vault.brief.read(p).text.trim() || 'There is no brief yet.';
+        if (/^progress$/i.test(name)) return vault.progress.read(p).text || 'There is no progress note yet.';
+        if (/^check$/i.test(name)) return vault.check.read(p).text || 'This project has no check yet.';
         if (/^(about-me|me)$/i.test(name)) {
           const me = vault.me.read();
           return me.lines.length ? me.lines.map((l) => `- [${l.subject}] ${l.text}`).join('\n') : 'Kea has nothing noted about the person yet.';
@@ -161,11 +164,11 @@ function records(api) {
       id: 'vault_write',
       title: 'Write a note',
       effect: 'write-local',
-      description: 'Make a note, or replace one whole (to add a line, vault_save is the tool). Markdown; link another note as [[its name]]. `sources`: where its facts come from. note: "brief" replaces the project’s brief: keep it to a few lines, it is loaded into every chat.',
+      description: 'Make a note, or replace one whole (to add a line, vault_save is the tool). Markdown; link another note as [[its name]]. `sources`: where its facts come from. note: "brief" replaces the project’s brief: keep it to a few lines, it is loaded into every chat. note: "progress" replaces the progress note (where things stand: what is done, what is next, open questions; short). note: "check" sets how this project’s work is checked before it is called done: a test or build command (npm test), or "file: <path>" for a file that must be there and open; one a line.',
       input_schema: {
         type: 'object',
         properties: {
-          note: { type: 'string', description: 'The note to replace (its name), or "brief"; left out: a new note' },
+          note: { type: 'string', description: 'The note to replace (its name), "brief", "progress" or "check"; left out: a new note' },
           title: { type: 'string' },
           body: { type: 'string' },
           sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, date: { type: 'string' } } } },
@@ -182,6 +185,14 @@ function records(api) {
         if (/^brief$/i.test(String(input.note || '').trim())) {
           vault.brief.write(p, input.body);
           return `Brief of ${p.name} written.`;
+        }
+        if (/^progress$/i.test(String(input.note || '').trim())) {
+          vault.progress.write(p, input.body);
+          return `Progress note of ${p.name} written.`;
+        }
+        if (/^check$/i.test(String(input.note || '').trim())) {
+          const c = vault.check.write(p, input.body);
+          return c.text ? `${p.name} is checked with: ${c.text.split('\n').join('; ')}` : `${p.name} has no check now.`;
         }
         const had = input.note ? !!vault.notes.find(p, input.note) : false;
         const m = vault.notes.write(p, { note: input.note || undefined, title: input.title, body: input.body, sources: input.sources, stale: input.stale });
@@ -302,6 +313,19 @@ function records(api) {
   return list;
 }
 
+/**
+ * Where the project stands and how its work is checked, as the lines that go with the brief. Nothing when the project
+ * has neither.
+ */
+function standingOf(vault, p) {
+  const out = [];
+  const note = vault.progress.read(p);
+  if (note.text) out.push(`Where things stand (the progress note${note.updated ? `, ${note.updated}` : ''}; when the work moves on, replace it with vault_write, note "progress"):\n${note.text}`);
+  const check = vault.check.read(p).text;
+  if (check) out.push(`Before saying work here is done, run its check and show the result: ${check.split('\n').join('; ')}`);
+  return out;
+}
+
 /** What goes in a chat's instructions for its project (the brief always; the rest by name, read through the tools). */
 function promptText(api, project, max = 4000) {
   const { vault, attached } = api;
@@ -309,12 +333,14 @@ function promptText(api, project, max = 4000) {
   const brief = vault.brief.read(p).text.trim();
   const items = attached.list(p);
   const notes = vault.notes.list(p).filter((n) => n.kind === 'note' || n.kind === 'file');
-  if (!brief && !items.length && !notes.length) return '';
+  const more = standingOf(vault, p);
+  if (!brief && !items.length && !notes.length && !more.length) return '';
   const parts = [`<project name="${p.name.replace(/"/g, '')}">`];
   if (brief) parts.push(brief);
+  parts.push(...more);
   if (items.length) parts.push(`Attached: ${items.slice(0, 30).map((i) => `${i.title} (attached:${i.id})`).join('; ')}`);
   if (notes.length) parts.push(`Notes (read with vault_read, search with vault_search): ${notes.slice(0, 50).map((n) => n.id).join(', ')}`);
   return `${clip(parts.join('\n'), max - 12)}\n</project>`;
 }
 
-module.exports = { records, when, promptText, defaults: { tags: ['vault', 'notes', 'memory'], when } };
+module.exports = { records, when, promptText, standingOf, defaults: { tags: ['vault', 'notes', 'memory'], when } };

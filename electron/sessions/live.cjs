@@ -300,6 +300,8 @@ class Sessions extends EventEmitter {
       return this.changed(r);
     }
     const cmd = await this.findCli(r.cli);
+    // (The listener a session's hooks post to: engine/sessionRules.cjs.)
+    await require('../core/engine/sessionRules.cjs').ready();
     if (!cmd) throw new Error(r.cli === 'codex' ? 'Codex isn’t installed on this PC (see Sessions → Setup).' : 'Claude Code isn’t installed on this PC (see Sessions → Setup).');
     if (r.status === 'stopped') return;
     // Kea's connections (if the session has any): a private address on Kea's MCP server for as long as it runs.
@@ -322,8 +324,8 @@ class Sessions extends EventEmitter {
     }
     const args =
       r.cli === 'claude'
-        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, mcp: conn ? cli.connectorsConfig(conn) : '', onlyKea: r.onlyKea, project: proj ? cli.projectConfig(proj) : '', appendSystem: r.brief })
-        : cli.codexArgs({ resume: r.sessionId, model: r.model, sandbox: r.sandbox });
+        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, mcp: conn ? cli.connectorsConfig(conn) : '', onlyKea: r.onlyKea, project: proj ? cli.projectConfig(proj) : '', appendSystem: r.brief, folder: r.folder, kind: r.kind })
+        : cli.codexArgs({ resume: r.sessionId, model: r.model, sandbox: r.sandbox, folder: r.folder, kind: r.kind });
     let child;
     try {
       // (The person's own environment: their sign-in, settings and keys stay theirs; Kea doesn't read or change them.

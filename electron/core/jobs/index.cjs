@@ -39,6 +39,10 @@ function open(o) {
       const v = vault();
       return v.vault.brief.read(v.vault.project(project)).text;
     },
+    standing(project) {
+      const v = vault();
+      return require('../vault/tools.cjs').standingOf(v.vault, v.vault.project(project));
+    },
     bind: (jobChat, project) => void vault().op('chat:project', { chat: jobChat, project }),
     ready: () => ready,
     said: o.said || ((chat) => require('../tools/index.cjs').said(chat)),

@@ -174,7 +174,9 @@ test('a trusted project session: the listed kinds are answered by Kea and logged
   assert.deepEqual(answers, ['allow', 'allow', 'allow', 'allow', 'allow', 'deny', 'deny']);
   // Its command line: the brief and the project's own server; never permission checks skipped.
   const args = fs.readFileSync(LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop().args;
-  assert.equal(args[args.indexOf('--append-system-prompt') + 1], 'Project: Cooking. Use notes_write.');
+  // (After the preamble every session gets: engine/sessionRules.cjs.)
+  assert.ok(args[args.indexOf('--append-system-prompt') + 1].endsWith('\n\nProject: Cooking. Use notes_write.'));
+  assert.ok(args[args.indexOf('--append-system-prompt') + 1].startsWith('Kea started this session'));
   assert.ok(JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers.kea_project);
   assert.ok(!args.includes('--dangerously-skip-permissions') && !args.includes('bypassPermissions'));
   assert.equal(opened[0].folder, folder, 'the tools are opened for this folder only');

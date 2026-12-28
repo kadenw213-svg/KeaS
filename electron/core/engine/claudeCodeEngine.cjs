@@ -19,6 +19,7 @@ const control = require('../tools/server.cjs');
 const { handleApp } = require('../ipc/ipcGuard.cjs');
 const { createPool } = require('./planWarm.cjs');
 const claudeChrome = require('../connect/claudeChrome.cjs');
+const sessionRules = require('./sessionRules.cjs');
 
 const running = new Map(); // run id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
@@ -130,6 +131,8 @@ function planArgs(spec, mcp, connectors = false, chrome = false, call = false) {
   ];
   if (spec.model) args.push('--model', String(spec.model));
   if (spec.effort) args.push('--effort', String(spec.effort));
+  // (In a folder: the hard rules and the project's check, in the one --settings Claude Code reads. sessionRules.cjs.)
+  if (ws) sessionRules.mergeSettings(args, sessionRules.engineSettings(spec, ws));
   if (spec.resume) args.push('--resume', String(spec.resume));
   // (A document copied with Save as carries on its original's conversation in a session of its own: docChats.cjs.)
   if (spec.resume && spec.fork) args.push('--fork-session');

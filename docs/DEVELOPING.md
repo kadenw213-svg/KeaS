@@ -222,6 +222,19 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   (`tools.cjs`); the window calls `window.api.vault(op, args)`. Every file is written only when it changed. The notes
   stores of older Keas are copied in by `fold.cjs`, which is safe to run again; once folded they are retired
   (`fold.retire`: a copy in the profile's `backups\`, then removed). One-line notes from tools are `lines.cjs`. Their data is outside the profile, so this is not a numbered data move.
+- **Guidelines for Claude Code and Codex runs** (`electron/core/engine/sessionRules.cjs`, one builder for every such
+  run; tests in `test/sessions/rules.test.mjs`, and `rulesReal.test.mjs` against the real Claude Code with a stand-in
+  API). A project keeps two more files beside its brief: `progress.md` (where things stand, replaced whole, at most
+  2,000 characters) and `check.md` (how its work is checked: a test or build command from a list of tools, with plain
+  arguments, or `file: <path>`; `vault/projectCheck.cjs`). The AI writes both with `vault_write`. Every engine's chat
+  gets them with the brief (`vault/tools.cjs` `promptText`), and a job in its first message. A run on Claude Code or
+  Codex that works in a folder also gets the project's lines after Kea's own instructions (an adapter hook). Claude
+  Code gets the rest as one `--settings` for the run (it reads only one: `mergeSettings`): permission rules that
+  refuse secrets files and Kea's own store, and, when the project has a check, a Stop hook that posts to a listener
+  in Kea on this PC. Kea runs the check only if the session changed something, sends it back with what failed twice
+  at most, and never holds a session on a check that doesn't finish. A session started through `cli.cjs` (`claudeArgs`
+  and `codexArgs` with `folder`) gets the whole preamble; Codex takes it as `-c developer_instructions=…`. Off with
+  Settings → AI & tools → Advanced, "Project guidelines for Claude Code and Codex" (`assistant.sessionRules`).
 - **Link cards and listed documents.** A link or a file in the chat's message box is a card
   (`src/core/chat/links.ts`, `LinkCards.tsx`); what it is and its text come from `electron/core/vault/linkCards.cjs`
   (`window.api.links(op, args)`): a public page fetched without the person's cookies, a Google Drive, Microsoft 365

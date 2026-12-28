@@ -17,6 +17,7 @@ const NOTE_ID = /^[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79})?$/;
 const KINDS = ['note', 'session', 'pipeline', 'card', 'file', 'playbook'];
 const BODY_MAX = 400_000;
 const BRIEF_MAX = 6000;
+const PROGRESS_MAX = 2000;
 const LIST_KEYS = new Set(['sources', 'urls', 'projects']);
 const ME_HEAD = '# What Kea knows about you\n\nOne page, in plain words. Edit or delete any line and Kea forgets it.';
 
@@ -421,6 +422,42 @@ function createVault(o) {
     }
   };
 
+  // ---------- Where things stand, and how the work is checked (beside the brief) ----------
+  /**
+   * The progress note: what is done, what is next, open questions. One short note, replaced whole every time (never
+   * added to), so it can't go stale in layers. Sessions get it when they start and again after their context is
+   * compacted (engine/sessionRules.cjs); a chat gets it with the brief (tools.cjs promptText).
+   */
+  const progress = {
+    read(pid) {
+      const p = project(pid);
+      const f = L.of(p.dir).progress;
+      const s = L.stat(f);
+      // (A session may have written the file itself: what is read is never more than the cap.)
+      return { text: (L.read(f) || '').trim().slice(0, PROGRESS_MAX), updated: s ? L.day(s.mtime) : '' };
+    },
+    write(pid, text) {
+      const p = project(pid);
+      const t = String(text || '').replace(/\r\n/g, '\n').trim();
+      if (t.length > PROGRESS_MAX) throw new Error(`The progress note stays short (at most ${PROGRESS_MAX.toLocaleString('en-US')} characters): what is done, what is next, open questions. Rewrite it shorter; detail goes in a note.`);
+      if (L.write(L.of(p.dir).progress, t ? `${t}\n` : '')) changed(p.id, 'progress');
+      return progress.read(p);
+    }
+  };
+  /** How the project's work is checked before it is called done (projectCheck.cjs): a few lines, or '' for none. */
+  const check = {
+    read(pid) {
+      const p = project(pid);
+      return { text: (L.read(L.of(p.dir).check) || '').trim() };
+    },
+    write(pid, text) {
+      const p = project(pid);
+      const t = require('./projectCheck.cjs').clean(text);
+      if (L.write(L.of(p.dir).check, t ? `${t}\n` : '')) changed(p.id, 'check');
+      return check.read(p);
+    }
+  };
+
   // ---------- About the person ----------
   const g = L.global(root);
   const me = {
@@ -614,7 +651,7 @@ function createVault(o) {
     return !files(p).length && !brief.read(p).text.trim() && !(L.readJson(L.of(p.dir).attached, null)?.items || []).length;
   };
 
-  return { root, project, projects, notes: { list, read, write, append, rename, remove, find: (pid, name) => find(project(pid), name), all: (pid) => all(project(pid)), meta: (pid, n) => meta(project(pid), n) }, reindex, brief, me, memory, search, isEmpty, today };
+  return { root, project, projects, notes: { list, read, write, append, rename, remove, find: (pid, name) => find(project(pid), name), all: (pid) => all(project(pid)), meta: (pid, n) => meta(project(pid), n) }, reindex, brief, progress, check, me, memory, search, isEmpty, today };
 }
 
 module.exports = { createVault, parseNote, writeNote, words, rank, cleanSource, mergeSources, NOTE_ID, KINDS, BRIEF_MAX };

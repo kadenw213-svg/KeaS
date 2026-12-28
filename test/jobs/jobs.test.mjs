@@ -113,6 +113,7 @@ function setup(o = {}) {
     choice: () => ({ engine: 'claude-code', model: 'claude-opus-5-5', effort: 'high' }),
     project: (chat, name) => (name === 'Nowhere' ? null : { id: name || 'Media', name: name || 'Media', dir: name ? path.join(dir, name) : projectDir }),
     brief: () => s.brief,
+    standing: () => s.standing || [],
     bind: (jobChat, project) => s.bound.push([jobChat, project]),
     said: (chat) => s.said[chat] || '',
     emit: (ev) => s.events.push(ev),
@@ -183,6 +184,21 @@ test('a job starts at once as its own engine run: the goal, the brief and the fo
   assert.throws(() => s.jobs.start({ goal: '  ' }, { chat: 'tab-1' }), /needs a goal/);
   assert.throws(() => s.jobs.start({ goal: 'x', engine: 'nope' }, { chat: 'tab-1' }), /no engine called/);
   assert.throws(() => s.jobs.status('j00000'), /no job/);
+});
+
+test('a job is told where the project stands and how its work is checked, when the project has them', async () => {
+  const s = setup();
+  s.standing = ['Where things stand (the progress note, 2026-12-28; when the work moves on, replace it with vault_write, note "progress"):\nDone: January.', 'Before saying work here is done, run its check and show the result: npm test'];
+  s.jobs.start({ goal: 'Build February.' }, { chat: 'tab-1' });
+  const first = s.adapter.last().spec.content[0].text;
+  assert.match(first, /Trail Mix Co\. social\.[^]*\n\nWhere things stand[^]*Done: January\.\n\nBefore saying work here is done, run its check and show the result: npm test\n\nYou work in/);
+  // Without them the first message is what it was; a job with no plan gets neither.
+  s.standing = [];
+  s.jobs.start({ goal: 'Build March.' }, { chat: 'tab-1' });
+  assert.doesNotMatch(s.adapter.last().spec.content[0].text, /Where things stand|its check/);
+  s.standing = ['Where things stand: x'];
+  s.jobs.start({ goal: 'Reply.', plan: 'none' }, { chat: 'tab-1' });
+  assert.doesNotMatch(s.adapter.last().spec.content[0].text, /Where things stand/);
 });
 
 test('talking while it builds: a change of mind goes into the running job, or starts it over; a finished job goes on in the same conversation', async () => {

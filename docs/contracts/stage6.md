@@ -38,6 +38,8 @@ The vault root is where workspaces already are (`spaces.homeHere()`): Kea cloud 
   <project>\                      a workspace: the person's own files, anywhere in it
     .kea-vault\
       brief.md                    short, always loaded
+      progress.md                 where things stand: one short note, replaced whole (vault_write, note "progress")
+      check.md                    how the project's work is checked before it is called done (note "check"; projectCheck.cjs)
       index.md                    generated: every note in one line (rewritten only when it changes)
       notes\<note>.md             a note; one folder deep at most (notes\sessions\…, notes\pipelines\…, notes\cards\…, notes\files\…)
       sources\attached\<id>.md    the text of an attached item that isn't a file on this PC (a page, an email)

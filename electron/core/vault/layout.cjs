@@ -22,6 +22,9 @@ function of(dir) {
   return {
     dir: v,
     brief: path.join(v, 'brief.md'),
+    // (Beside the brief: where the work stands, and how the project's work is checked before it is called done.)
+    progress: path.join(v, 'progress.md'),
+    check: path.join(v, 'check.md'),
     index: path.join(v, 'index.md'),
     notes: path.join(v, 'notes'),
     sources: path.join(v, 'sources'),

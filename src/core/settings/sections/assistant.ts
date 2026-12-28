@@ -89,6 +89,16 @@ export const assistant: Section = {
       when: (v) => v['ai.engine'] === 'claude-code',
       help: 'For sites that refuse sign-in in Kea’s own browser, such as Google: in a chat, the AI can work in the Chrome you already use, where you are signed in. It needs the Claude in Chrome extension (claude.ai/chrome), signed in to the same Claude account; without it the AI tells you so. Looking at pages, clicking and typing just happen; before one of your files is put on a site, Kea asks you in the chat. Kea can’t see which button a click presses there, so paying and “prove you’re human” checks are left to you by the AI’s instructions and the extension’s own rules.'
     },
+    // (electron/core/engine/sessionRules.cjs: what a Claude Code or Codex run in a project's folder is given.)
+    {
+      key: 'assistant.sessionRules',
+      label: 'Project guidelines for Claude Code and Codex',
+      type: 'toggle',
+      default: true,
+      advanced: true,
+      when: (v) => v['ai.engine'] === 'claude-code' || v['ai.engine'] === 'codex',
+      help: 'Work in a project’s folder follows the project’s brief and progress note, is checked with the project’s own check before it is called done (a test or build command, or a file that must open; the AI notes it when it learns it), and can’t read secrets files such as .env or Kea’s own store. On Claude Code Kea runs the check itself when the work stops and sends it back, twice at most, if it fails.'
+    },
     {
       key: 'design.style',
       group: 'Design',

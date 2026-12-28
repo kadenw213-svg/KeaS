@@ -172,9 +172,12 @@ function claudeArgs(o = {}) {
   // (Kea's connections, when the session has any: their server's tools are allowed here because Kea itself asks the
   // person before any that changes or sends: no second prompt from Claude Code.)
   const tools = [...toolList(o.allowedTools), ...(o.mcp ? [`mcp__${KEA_SERVER}`] : [])];
+  // (What every session Kea starts is given, sessionRules.cjs: with `folder`, the session's preamble goes before the
+  // brief, and the hard rules, the project's check and its progress note go in as settings for this run only.)
+  const rules = o.folder ? require('./sessionRules.cjs').forClaude({ folder: o.folder, brief: o.appendSystem, kind: o.kind }) : null;
   // (A project's brief, 2026-12-11: added to Claude Code's own system prompt, never in place of it.)
-  if (o.appendSystem) {
-    const b = String(o.appendSystem);
+  if (rules ? rules.appendSystem : o.appendSystem) {
+    const b = String(rules ? rules.appendSystem : o.appendSystem);
     if (b.length > 20000) throw new Error('The project brief is too long.');
     a.push('--append-system-prompt', b);
   }
@@ -188,6 +191,7 @@ function claudeArgs(o = {}) {
   // (A project's own tools, Kea's "kea_project" server, 2026-12-11: beside the connections in the same config. Its
   // tools aren't pre-allowed: Claude Code asks, unless the project is trusted for normal work (trust.cjs).)
   if (o.mcp || o.project) a.push('--mcp-config', mergeConfig(o.mcp, o.project));
+  if (rules && rules.settings) a.push('--settings', JSON.stringify(rules.settings));
   return a;
 }
 /** The name Kea's connections have in a session (its tools are mcp__kea_connections__…). */
@@ -238,6 +242,10 @@ function codexArgs(o = {}) {
     if (!CODEX_SANDBOX.includes(o.sandbox)) throw new Error(`Unknown Codex sandbox: ${o.sandbox}`);
     a.push('--sandbox', o.sandbox);
   }
+  // (The same words a Claude Code session gets, sessionRules.cjs, as developer instructions for this run only: Codex
+  // has no flag for them, and nothing is written to the person's folder or their Codex settings.)
+  const told = o.folder ? require('./sessionRules.cjs').forCodex({ folder: o.folder, brief: o.brief, kind: o.kind }).instructions : '';
+  if (told) a.push('-c', `developer_instructions=${JSON.stringify(told)}`);
   if (o.resume) {
     if (!UUID.test(String(o.resume))) throw new Error('That session id doesn’t look like Codex’s.');
     a.push('resume', String(o.resume));

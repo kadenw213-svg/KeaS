@@ -134,6 +134,7 @@ const MAX_FILES = 40;
  * o.choice()                     → { engine, model, effort }: the AI the person chose
  * o.project(chat, name?)         → { id, name, dir } | null: the project a chat is in (or the one named)
  * o.brief(project)               → the project's brief ('' when none)
+ * o.standing(project)            → the lines on where the project stands and how its work is checked ([] when none)
  * o.bind(jobChat, project, job)  the job's chat belongs to that project (the vault's tools then act there)
  * o.ready()                      → [engine id]: the engines that are installed and signed in, as last seen
  * o.connectors                   the person's own connectors in a job's run (left out: the engine's usual choice)
@@ -269,6 +270,10 @@ function createJobs(o) {
       brief = j.plan === 'none' ? '' : String(o.brief?.(j.project) || '').trim();
     } catch {}
     if (brief) parts.push(`The project’s brief, as it stands now (the plan):\n${clip(brief, 6000)}`);
+    // (Where the project stands and how its work is checked, kept beside the brief: nothing when it has neither.)
+    try {
+      for (const line of j.plan === 'none' ? [] : o.standing?.(j.project) || []) parts.push(line);
+    } catch {}
     if (j.plan && j.plan !== 'brief' && j.plan !== 'none') parts.push(`The plan is in the note “${j.plan}” (vault_read reads it).`);
     if (j.dir) parts.push(`You work in the project “${j.projectName || j.project || 'Home'}”, in the folder ${j.dir}.`);
     for (const m of j.queue.splice(0)) parts.push(`[From the person, since the job was set up] ${m}`);
