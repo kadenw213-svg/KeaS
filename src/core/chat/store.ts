@@ -6,7 +6,8 @@ import type { SentLink } from './links';
 /** One line in a chat: what you said, the AI's answer, its reasoning, a step it took, or a quiet line from Kea. */
 export interface ChatItem {
   id: string;
-  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'start' | 'filed' | 'added' | 'job';
+  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'start' | 'filed' | 'added' | 'job' | 'note';
+  /** (kind 'note') One quiet line from Kea about this request: "On Codex, because Claude Code isn’t signed in on this PC." `text` is the line. */
   /** (kind 'start') A run the AI proposed: it starts only when the person clicks Start. A pack draws it (slot "chat.start"). */
   start?: any;
   /** (kind 'filed') Something Kea saved in the project's notes (the vault's filing): "Saved to notes/january-plan.md · Undo". */

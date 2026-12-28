@@ -127,7 +127,9 @@ export function recapOf(items: RecapItem[], max = 6000): string {
     const youN = recent ? 600 : 220;
     const meN = recent ? 1400 : share;
     const did = [...new Set(t.did)];
-    const block = [t.you ? `You: ${clip(t.you, youN)}` : '', t.me.length ? `Claude: ${clip(t.me.join(' '), meN)}` : '', did.length ? `Edits: ${clip(did.join('; '), 240)}` : '', t.asked.length ? `Claude asked: ${clip(t.asked.join('; '), 300)}` : ''].filter(Boolean).join('\n');
+    // (No AI is named: the conversation may be carried on by another one than answered here. `recapBlock` says who
+    // "Person" and "Assistant" are. The steps are every tool that ran, reading included, so they aren't called edits.)
+    const block = [t.you ? `Person: ${clip(t.you, youN)}` : '', t.me.length ? `Assistant: ${clip(t.me.join(' '), meN)}` : '', did.length ? `Steps taken: ${clip(did.join('; '), 240)}` : '', t.asked.length ? `Assistant asked: ${clip(t.asked.join('; '), 300)}` : ''].filter(Boolean).join('\n');
     if (block.length + 2 > room) {
       if (lines.length) {
         lines.unshift(`(${i + 1} earlier ${i ? 'exchanges' : 'exchange'} not shown)`);
@@ -151,7 +153,15 @@ export function unseenBlock(texts: string[], max = 2000): string {
   return `[The person's last message before this one was ${said.length > max ? `${said.slice(0, max)}…` : said} They pressed Stop right after sending it, so you may not have read it, and nothing was done about it. It is part of this conversation; don't carry it out now unless the message below asks for it.]`;
 }
 
-/** The recap as the new session's first context block (it goes before the request, like the file's notes). */
-export function recapBlock(recap: string): string {
-  return `[Earlier in this conversation about this file, before it was continued here (a recap; the earlier messages themselves aren't loaded). Read the file again with your tools before relying on what it said earlier.]\n${recap}`;
+/**
+ * The recap as the new session's first context block (it goes before the request, like the file's notes).
+ * `noun`: what the chat is about when it is beside something open ("document", "spreadsheet", "pipeline"); none for
+ * a plain chat, which is about no file. It names no AI: the one reading it may be another than the one that answered.
+ */
+export function recapBlock(recap: string, noun = ''): string {
+  const who = '“Person” is the person you are talking with, “Assistant” is the AI that was answering them; you carry on as that assistant';
+  const head = noun
+    ? `[Earlier in this conversation about this ${noun}, before it was continued here (a recap; the earlier messages themselves aren't loaded). ${who}. Read the ${noun} again with your tools before relying on what it said earlier.]`
+    : `[Earlier in this conversation, before it was continued here (a recap; the earlier messages themselves aren't loaded). ${who}. Read a file again with your tools before relying on what was said about it earlier.]`;
+  return `${head}\n${recap}`;
 }

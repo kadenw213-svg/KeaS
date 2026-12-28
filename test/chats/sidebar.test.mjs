@@ -59,6 +59,15 @@ test('the recap: requests, answers and edits, newest in more detail, within its 
   assert.ok(/earlier exchanges not shown/.test(r));
   assert.equal(C.recapOf([]), '');
   assert.ok(C.recapBlock('x').startsWith('[Earlier in this conversation'));
+  // (Switching AIs, 2026-12-28: the recap is read by whichever AI carries the chat on, so it names none, and it says
+  // "about this file" only for a chat that is beside one.)
+  const small = C.recapOf([{ kind: 'user', text: 'The code word is HERON-42.' }, { kind: 'tool', name: 'read_project_file', ok: true }, { kind: 'assistant', text: 'Noted.' }, { kind: 'ask', text: '', ask: { question: 'Which month?', answer: 'April' } }]);
+  assert.equal(small, 'Person: The code word is HERON-42.\nAssistant: Noted.\nSteps taken: read_project_file\nAssistant asked: Which month? (answer: April)');
+  for (const text of [r, small, C.recapBlock(small), C.recapBlock(small, 'document')]) assert.doesNotMatch(text, /Claude|Codex|Gemini/, 'no AI is named');
+  assert.doesNotMatch(C.recapBlock(small), /this file|the file\b/, 'a plain chat is about no file');
+  assert.match(C.recapBlock(small), /^\[Earlier in this conversation, before it was continued here/);
+  assert.match(C.recapBlock(small, 'document'), /^\[Earlier in this conversation about this document, before it was continued here .*Read the document again with your tools/);
+  assert.match(C.recapBlock(small, 'pipeline'), /“Person” is the person you are talking with, “Assistant” is the AI that was answering them/);
   assert.equal(C.unseenBlock([]), '');
   assert.match(C.unseenBlock([' Make it bold ', 'and shorter']), /^\[The person's last message before this one was “Make it bold”, then “and shorter” They pressed Stop right after/);
   assert.ok(C.unseenBlock(['x'.repeat(9000)]).length < 2300);
@@ -270,6 +279,50 @@ test('New conversation forgets the kept one; turned off, nothing is kept or brou
   await settle();
   assert.equal(stores.s.forFile(b), null);
   M.useSettings.setState((s) => ({ values: { ...s.values, 'assistant.docChats': true } }));
+});
+
+// (Switching AIs, 2026-12-28. Reproduced: with Codex chosen, Claude Code signed out and "Building pipelines" set to
+// Claude, a message in a pipeline's chat went to Claude Code and failed with its sign-in message. The fallback for
+// background jobs didn't cover it: the builder's chat runs in the window.)
+test('the pipeline builder’s AI isn’t signed in any more: the chosen AI builds, and the chat says so once', async () => {
+  const before = M.useSettings.getState().values;
+  M.useSettings.setState((s) => ({ values: { ...s.values, 'ai.engine': 'codex', 'ai.model': '', 'pipelines.ai.building': 'plan:claude-opus-5-5' } }));
+  let status = { installed: true, loggedIn: false };
+  globalThis.__dcApi.assistant.planStatus = async () => status;
+  const tab = M.useTabs.getState().addTab({ kind: 'flow', name: 'Club digest', path: null, data: null });
+  M.editorRegistry.set(tab, { save: async () => true, ai: { noun: 'pipeline', feature: 'pipeline:builder-chat', getDocument: async () => ({ full: '', sections: [] }), context: () => '[Open pipeline: Club digest]' } });
+  const notes = () => M.chatOf(tab).items.filter((i) => i.kind === 'note').map((i) => i.text);
+  try {
+    await M.ask(tab, 'Add a step that counts the books');
+    assert.equal(lastSent().engine, 'codex', 'it ran on the AI chosen now');
+    assert.deepEqual(notes(), ['On Codex, because Claude Code isn’t signed in on this PC.']);
+    assert.ok(!M.chatOf(tab).items.some((i) => i.kind === 'error'), 'and didn’t fail with the other AI’s sign-in message');
+    const at = M.chatOf(tab).items.map((i) => i.kind);
+    assert.equal(at.indexOf('note'), at.indexOf('user') + 1, 'the line is under the person’s message');
+    await M.ask(tab, 'And name it Count');
+    assert.equal(lastSent().engine, 'codex');
+    assert.equal(notes().length, 1, 'said once, not with every message');
+    assert.equal(M.useSettings.getState().values['pipelines.ai.building'], 'plan:claude-opus-5-5', 'the setting is left as it is');
+    // Claude Code is signed in again: the builder is Claude again, and nothing more is said.
+    status = { installed: true, loggedIn: true };
+    await M.ask(tab, 'Now run it weekly');
+    assert.equal(lastSent().engine, 'claude-code');
+    assert.equal(notes().length, 1);
+    // Not set up at all: the line says that.
+    status = { installed: false, loggedIn: false };
+    await M.ask(tab, 'One more');
+    assert.equal(lastSent().engine, 'codex');
+    assert.equal(notes().at(-1), 'On Codex, because Claude Code isn’t set up on this PC.');
+    // With Claude Code chosen there is nowhere else to go: the request goes to it as before, with no line.
+    M.useSettings.setState((s) => ({ values: { ...s.values, 'ai.engine': 'claude-code' } }));
+    status = { installed: true, loggedIn: false };
+    await M.ask(tab, 'Last one');
+    assert.equal(lastSent().engine, 'claude-code');
+    assert.equal(notes().length, 2);
+  } finally {
+    delete globalThis.__dcApi.assistant.planStatus;
+    M.useSettings.setState({ values: before });
+  }
 });
 
 test('the plan command line branches off only when asked', () => {

@@ -1,7 +1,7 @@
 // The job tools (docs/contracts/stage10.md, section 1): how a chat hands work to a background job and stays free to
 // talk, and how a job reports and asks back. Two registry families:
 //   "jobs"      for an ordinary chat: job_start, job_send (both always loaded), job_stop, job_status, job_list
-//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report, job_handoff (always loaded)
+//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report, job_handoff, job_fail (always loaded)
 // Results are short: what happened and the job's id.
 //
 // No Electron in here: records(jobs) is handed the job manager (jobs.cjs), so the tests run the tools as they are.
@@ -159,6 +159,16 @@ function records(jobs, o = {}) {
       description: 'Leave your own note of where this job is, for when it is paused and carried on: what is done, where it is (file names, note names), and what is next. Kea keeps it and gives it back to you then. When Kea says the AI’s limit is near, and before a long step.',
       input_schema: { type: 'object', properties: { note: { type: 'string', description: 'What is done, where it is, what is next: a few plain lines' } }, required: ['note'] },
       run: (input, ctx) => (jobs.handoff(chatOf(ctx), input.note) ? 'Kept. You get it back when the job carries on.' : { ok: false, text: 'Say what is done, where it is and what is next.' })
+    },
+    {
+      id: 'job_fail',
+      title: 'Say the job couldn’t be done',
+      pinned: true,
+      effect: 'read',
+      tags: ['jobs', 'fail', 'failed', 'cannot', 'error', 'stop'],
+      description: 'Say that this job could not do its work, so it ends as failed and not as done: something it needs isn’t there or can’t be opened, a tool it depends on fails and there is no other way. Give exactly what failed and why, in a sentence or two; the person sees it. Then stop. Not for a job that is partly done: finish what can be done and say in your last message what is left.',
+      input_schema: { type: 'object', properties: { reason: { type: 'string', description: 'What failed and why, plainly' } }, required: ['reason'] },
+      run: (input, ctx) => (jobs.fail(chatOf(ctx), input.reason) ? 'Noted: this job ends as failed with that reason. Stop here; change nothing more.' : { ok: false, text: 'Say what failed and why, in a sentence or two.' })
     }
   ];
   return { chat, self };

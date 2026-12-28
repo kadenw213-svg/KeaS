@@ -4,6 +4,12 @@
 import MarkdownIt from 'markdown-it';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
+// A line break inside a paragraph (the next line written straight under it: "March: one" / "April: two") is kept as
+// the person wrote it. Markdown calls it a soft break and a browser draws it as a space, so an editor that reads the
+// page forgets it and saves the lines joined into one (reproduced 2026-12-28: a four-line plan.md came back as one
+// line after a chat added a fifth). It is read as a line break that remembers it was a plain one (SoftBreak in
+// extensions.ts), and written back as a plain line end.
+md.renderer.rules.softbreak = () => '<br data-soft="1">';
 
 // Text colour and highlights (Kea 0.127, the notebook and .md files): Markdown has none, so they're saved as two small
 // inline tags, <span style="color:#hex"> and <mark data-color="#hex">, with a plain hex colour only. Raw HTML stays off
@@ -46,10 +52,13 @@ type Node = { type: string; attrs?: Record<string, any>; content?: Node[]; text?
 
 const escape = (s: string) => s.replace(/([\\`*_[\]#<>]|^[-+]|^\d+\.)/gm, '\\$1');
 
+/** Text for a place Markdown gives one line only (a heading, a table cell): its line breaks become spaces. */
+const oneLine = (s: string) => s.replace(/ *\n */g, ' ');
+
 function inline(nodes: Node[] = []): string {
   return nodes
     .map((n) => {
-      if (n.type === 'hardBreak') return '  \n';
+      if (n.type === 'hardBreak') return n.attrs?.soft ? '\n' : '  \n';
       if (n.type === 'image') return `![${n.attrs?.alt || ''}](${n.attrs?.src || ''})`;
       if (n.type !== 'text') return inline(n.content);
       const marks = n.marks || [];
@@ -80,7 +89,8 @@ function block(n: Node, indent = ''): string {
   const kids = n.content || [];
   switch (n.type) {
     case 'heading':
-      return `${'#'.repeat(Math.min(6, n.attrs?.level || 1))} ${inline(kids)}`;
+      // (A heading is one line in Markdown: a break inside it is a space.)
+      return `${'#'.repeat(Math.min(6, n.attrs?.level || 1))} ${oneLine(inline(kids))}`;
     case 'paragraph':
       return indent + inline(kids);
     case 'blockquote':
@@ -108,7 +118,7 @@ function block(n: Node, indent = ''): string {
         })
         .join('\n');
     case 'table': {
-      const rows = kids.map((r) => (r.content || []).map((c) => (c.content || []).map((p) => inline(p.content)).join(' ').replace(/\|/g, '\\|')));
+      const rows = kids.map((r) => (r.content || []).map((c) => oneLine((c.content || []).map((p) => inline(p.content)).join(' ')).replace(/\|/g, '\\|')));
       if (!rows.length) return '';
       const width = Math.max(...rows.map((r) => r.length));
       const line = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] || '').join(' | ')} |`;
@@ -125,4 +135,9 @@ const blocks = (nodes: Node[]) => nodes.map((n) => block(n)).join('\n\n');
 
 export function jsonToMarkdown(doc: Node): string {
   return blocks(doc.content || []).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** Markdown to save, with the line ends of the file as it was opened: one written with Windows line ends keeps them. */
+export function withLineEnds(markdown: string, opened: string): string {
+  return opened.includes('\r\n') ? markdown.replace(/\r?\n/g, '\r\n') : markdown;
 }

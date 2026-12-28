@@ -48,6 +48,7 @@ In a job's own chat (family `job-self`, all always loaded):
 | `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 4 minutes with none it answers "not yet" (Claude Code ends a tool call that is silent for about 300 seconds): the job goes on with what doesn’t depend on it and gets the answer as a message, or asks the same question again to keep waiting (the person isn’t asked twice). |
 | `job_report` | `line` | One short line for the chat. |
 | `job_handoff` | `note` | The job's own note of where it is: what is done, where it is, what is next. Kept with the job (`status(id).handoff`) and given back to it when it carries on after a pause, a limit or a closed Kea; dropped once it has worked on past it. |
+| `job_fail` | `reason` | The job could not do its work: what failed and why, in a sentence or two. When its answer ends, the job ends `failed` with that reason as its `error`, not `done` (a pipeline's run stops at that step). The signal is the job's own call; its prose is never searched for one. Not for a partly done job: that ends `done` and says what is left. A message the person sends the job afterwards takes it back. |
 
 ### How the chat's AI hears of its jobs
 

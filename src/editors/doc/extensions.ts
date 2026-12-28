@@ -336,6 +336,29 @@ export const Search = Extension.create({
   }
 });
 
+/**
+ * A line break that was a plain line end in a Markdown file (markdown.ts): it shows as a line break like any other,
+ * and is saved back as a plain line end, so the file keeps the lines the person wrote. A break typed in the editor
+ * (Shift+Enter) has no mark and is saved as Markdown's own line break.
+ */
+export const SoftBreak = Extension.create({
+  name: 'softBreak',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['hardBreak'],
+        attributes: {
+          soft: {
+            default: null,
+            parseHTML: (el: HTMLElement) => (el.getAttribute('data-soft') ? true : null),
+            renderHTML: (attrs: Record<string, any>) => (attrs.soft ? { 'data-soft': '1' } : {})
+          }
+        }
+      }
+    ];
+  }
+});
+
 /** Clean up HTML pasted from Word/Google Docs/web pages so spacing stays sane. */
 export function cleanPastedHtml(html: string): string {
   let h = html

@@ -22,7 +22,7 @@ const RULES = `You are running one step of a pipeline the person designed with K
 - The pipeline's folder holds its instructions and whatever was built for it (scripts, notes, memory.md). Use what is there. When a script or tool of the pipeline is broken, repair it in the folder and say so; never change the instructions themselves.
 - Work in the background: open nothing on the person's screen.
 - Don't ask unless the instructions say to, or going on would send, post, pay or delete something the instructions don't clearly ask for.
-- When the step can't be done, stop and say exactly what failed and why. Never make up a result so the next step has something.
+- When the step can't be done (a file it needs isn't there or can't be read, a tool it depends on fails), call job_fail with exactly what failed and why, then stop: the run ends there, as failed. Never make up a result so the next step has something, and never end as if the step were done.
 - Your last message is handed to the next step and shown on the pipeline's map: what you made or found (the values themselves, or file paths), in a few plain lines.`;
 
 /**

@@ -34,24 +34,26 @@ export function JobLine({ it }: { it: ChatItem }) {
         ? 'Waiting for your answer'
         : j.line
       : j.state === 'queued'
-        ? `Waiting to start${j.why ? `: ${j.why}` : ''}`
+        ? 'Waiting to start'
         : j.state === 'paused'
-          ? `Paused: ${j.why || ''}${j.resumeAt ? ` Carries on about ${at(j.resumeAt)}.` : ''}`
-          : j.state === 'failed'
-            ? j.error || 'It failed.'
-            : j.state === 'stopped'
-              ? 'Stopped'
-              : '';
+          ? 'Paused'
+          : j.state === 'stopped'
+            ? 'Stopped'
+            : '';
+  // (Why it failed, waits or is paused is a sentence the person has to be able to read: on its own lines under the
+  // title, like a result. Beside the title it was cut short, and in a narrow chat the title ran over it.)
+  const failed = j.state === 'failed' ? j.error || 'It failed.' : '';
+  const why = j.state === 'queued' ? j.why || '' : j.state === 'paused' ? `${j.why || ''}${j.resumeAt ? ` Carries on about ${at(j.resumeAt)}.` : ''}`.trim() : '';
   const toggle = async () => setReports(reports ? null : await jobReports(j.id));
   return (
     <div className={`as-step as-job ${j.state === 'done' ? 'ok' : j.state === 'failed' ? 'bad' : ''} ${asking ? 'asks' : ''}`} data-job={j.id} data-testid="job-line">
-      <div className="as-step-head as-job-head" title={note}>
+      <div className="as-step-head as-job-head" title={[it.text, note].filter(Boolean).join(': ')}>
         {j.state === 'running' ? <span className={`dot-pulse ${asking ? 'need' : ''}`} /> : j.state === 'done' ? <Check size={13} /> : j.state === 'failed' ? <AlertCircle size={13} /> : j.state === 'stopped' ? <Square size={11} /> : <Pause size={12} />}
         <button className="as-job-title" onClick={toggle} title="What it has reported so far">
           <span className="as-step-name">{it.text}</span>
           <ChevronRight size={12} className={`chev ${reports ? 'open' : ''}`} />
         </button>
-        {note && <span className={j.state === 'failed' ? 'as-step-err' : 'as-job-note'}>{note}</span>}
+        {note && <span className="as-job-note">{note}</span>}
         {going && (
           <button className="icon-btn sm as-job-stop" title="Stop this job" aria-label="Stop this job" onClick={() => void stopJob(j.id)}>
             <Square size={10} />
@@ -75,6 +77,16 @@ export function JobLine({ it }: { it: ChatItem }) {
         </div>
       )}
       {j.state === 'done' && j.result && <div className="as-job-say">{j.result}</div>}
+      {failed && (
+        <div className="as-job-say as-job-err" data-testid="job-error">
+          {failed}
+        </div>
+      )}
+      {why && (
+        <div className="as-job-say as-job-why" data-testid="job-why">
+          {why}
+        </div>
+      )}
       {/* (A research run: what it found is a note of the project, with its sources.) */}
       {j.ref && j.state !== 'queued' && (
         <button className="link-btn as-job-note-link" onClick={() => void openResearchNote(j.ref!)} data-testid="job-note">

@@ -87,7 +87,7 @@ import {
 } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, prompt, useTabs } from '../../store';
-import { FontSize, ParagraphFormat, PageBreak, ResizableImage, Search as SearchExt, searchKey, cleanPastedHtml } from './extensions';
+import { FontSize, ParagraphFormat, PageBreak, ResizableImage, Search as SearchExt, searchKey, cleanPastedHtml, SoftBreak } from './extensions';
 import { docxToDoc, type DocxSource } from './docxImport';
 import { saveDocx, patchable, canPatch, type DocxBase } from './docxPatch';
 import { WordFormat } from './wordFormat';
@@ -115,7 +115,7 @@ import { Mic, Scissors, Copy, ClipboardPaste } from 'lucide-react';
 import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 
 import { odtToHtml, rtfToHtml, docToHtml } from './otherFormats';
-import { markdownToHtml, jsonToMarkdown } from './markdown';
+import { markdownToHtml, jsonToMarkdown, withLineEnds } from './markdown';
 import { jsonToDocx } from './docxExport';
 import { saveTabFile, exportFile, SaveFormat } from '../../lib/save';
 import { useOfficeLossGuard } from '../../lib/officeLosses';
@@ -342,6 +342,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColo
       Superscript,
       ParagraphFormat,
       PageBreak,
+      SoftBreak,
       ResizableImage,
       SearchExt,
       Footnote,
@@ -510,7 +511,8 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColo
     const docx: SaveFormat = { name: 'Word document', ext: 'docx', build: () => buildDocx(editor!, tab.name) };
     const html: SaveFormat = { name: 'Web page', ext: 'html', build: async () => textToBytes(printableHtml(editor!, tab.name, false, metaRef.current)) };
     const ext = tab.path ? extOf(tab.path) : '';
-    if (ext === 'md' || ext === 'markdown') return [{ name: 'Markdown', ext, build: async () => textToBytes(jsonToMarkdown(editor!.getJSON() as any)) }, docx, html];
+    // (A Markdown file keeps the line ends it came with: one written on Windows stays that way.)
+    if (ext === 'md' || ext === 'markdown') return [{ name: 'Markdown', ext, build: async () => textToBytes(withLineEnds(jsonToMarkdown(editor!.getJSON() as any), tab.data ? bytesToText(tab.data) : '')) }, docx, html];
     return ext === 'html' || ext === 'htm' ? [{ ...html, ext }, docx] : [docx, html];
   };
 

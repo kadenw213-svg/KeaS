@@ -115,6 +115,8 @@ export function group(items: ChatItem[], busy: boolean): { key: string; it?: Cha
     const after: ChatItem[] = [];
     turn.forEach((it, i) => {
       if (it.kind === 'user') out.push({ key: it.id, it });
+      // (Kea's line about the request itself, which AI answers it and why: under the message, above the work.)
+      else if (it.kind === 'note') out.push({ key: it.id, it });
       else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask' || it.kind === 'start' || it.kind === 'filed' || it.kind === 'added' || it.kind === 'job') after.push(it);
       else if (i === final) after.unshift(it);
       else work.push(it);
@@ -171,6 +173,12 @@ export function Item({ it, tabId }: { it: ChatItem; tabId: string }) {
   if (it.kind === 'start') return <PackSlot name="chat.start" it={it} tabId={tabId} />;
   if (it.kind === 'filed') return <FiledLine it={it} tabId={tabId} />;
   if (it.kind === 'added') return <AddedLine it={it} />;
+  if (it.kind === 'note')
+    return (
+      <div className="chat-line chat-note" data-testid="chat-note">
+        <span>{it.text}</span>
+      </div>
+    );
   if (it.kind === 'job') return <JobLine it={it} />;
   return <ItemBody it={it} tabId={tabId} />;
 }

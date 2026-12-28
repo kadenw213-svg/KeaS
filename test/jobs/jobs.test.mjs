@@ -564,7 +564,7 @@ test('a pack’s job: no chat, counted under the pack’s own name, listed by pa
   assert.equal(s.jobs.get(j.id).state, 'done');
 });
 
-test('the tools: an ordinary chat gets job_start and job_send always loaded; a job’s own chat gets job_ask, job_report and job_handoff; each answers in a line', async () => {
+test('the tools: an ordinary chat gets job_start and job_send always loaded; a job’s own chat gets job_ask, job_report, job_handoff and job_fail; each answers in a line', async () => {
   const s = setup();
   const reg = createRegistry({});
   const T = jobTools.records(s.jobs, { now: () => s.t });
@@ -573,7 +573,7 @@ test('the tools: an ordinary chat gets job_start and job_send always loaded; a j
   const ids = async (scope, mode) => (await reg.list(scope, { mode })).map((r) => r.id);
   assert.deepEqual(await ids({ tab: 'tab-1' }), ['job_start', 'job_send', 'job_stop', 'job_status', 'job_list']);
   assert.deepEqual(await ids({ tab: 'tab-1' }, 'lean'), ['job_start', 'job_send']);
-  assert.deepEqual(await ids({ tab: 'job:j1a2b3' }, 'lean'), ['job_ask', 'job_report', 'job_handoff'], 'a job can’t start jobs of its own');
+  assert.deepEqual(await ids({ tab: 'job:j1a2b3' }, 'lean'), ['job_ask', 'job_report', 'job_handoff', 'job_fail'], 'a job can’t start jobs of its own');
   for (const scope of [{ tab: 'pipeline:r:s' }, { tab: 'tab-1', only: true }, { outside: true }, { project: 'x' }, { tab: 'tab-1', none: true }]) assert.deepEqual(await ids(scope), [], JSON.stringify(scope));
   const all = await reg.list({ tab: 'tab-1' });
   assert.ok(all.every((r) => r.effect === 'read' || r.effect === 'write-local'), 'none of them ever asks');
@@ -590,6 +590,7 @@ test('the tools: an ordinary chat gets job_start and job_send always loaded; a j
   await settle();
   assert.equal(await run('job_report', { line: 'Sheet created' }, { tab: `job:${id}` }), 'Noted.');
   assert.equal(await run('job_report', { line: ' ' }, { tab: `job:${id}` }), 'Give one short line.');
+  assert.equal(await run('job_fail', { reason: ' ' }, { tab: `job:${id}` }), 'Say what failed and why, in a sentence or two.');
   s.t += 3 * MIN;
   assert.equal(await run('job_list', {}), `- ${id} “Response sheet”: running for 3 min: Sheet created`);
   assert.equal(await run('job_list', {}, { tab: 'tab-9' }), 'No background jobs.');
@@ -606,6 +607,59 @@ test('the tools: an ordinary chat gets job_start and job_send always loaded; a j
   // Held back at the soft limit: the tool says why, so the chat can tell the person.
   s.feed['claude-code'] = { fiveHour: win(0.9, HOUR), week: null };
   assert.match(await run('job_start', { goal: 'Another one.' }), /^Job j[0-9a-f]{5} “Another one\.” is waiting to start: The 5-hour limit is 90% used\. It starts by itself\. Tell the person\.$/);
+});
+
+// ---------- A job that couldn't do its work ----------
+// (Reproduced 2026-12-28, a pipeline on Codex: a step's last message was "Couldn’t read `plan.md`: it isn’t present in
+// the workspace. Stopped without creating or changing `digest.md`." The job ended done with that as its result, the
+// next step ran with nothing to work on and ended done the same way, and so did the run.)
+test('a job that says it couldn’t do its work (job_fail) ends as failed with its reason, not as done; one that doesn’t say so ends as before', async () => {
+  const s = setup();
+  const reg = createRegistry({});
+  reg.add('job-self', jobTools.records(s.jobs, { now: () => s.t }).self, { when: jobTools.forJobs });
+  const tool = async (id, input, chat) => {
+    const out = await (await reg.get({ tab: chat }, id)).run(input, { scope: { tab: chat }, chat });
+    return typeof out === 'string' ? out : out.text;
+  };
+  assert.match(SYSTEM, /When the job can’t be done .* say so with job_fail/);
+
+  const j = s.jobs.start({ goal: 'Read plan.md and list the books.', title: 'List the books' }, { chat: 'tab-1' });
+  await settle();
+  const run = s.adapter.last();
+  run.work(1500, 'Read');
+  assert.equal(await tool('job_fail', { reason: 'plan.md isn’t in the  Reading club folder,\nso there is nothing to list.' }, `job:${j.id}`), 'Noted: this job ends as failed with that reason. Stop here; change nothing more.');
+  assert.equal(s.jobs.get(j.id).state, 'running', 'it ends when its answer does');
+  run.finish({ text: 'Couldn’t read plan.md: it isn’t present in the workspace. Stopped without creating or changing digest.md.' });
+  await settle();
+  const ended = s.jobs.get(j.id);
+  assert.equal(ended.state, 'failed');
+  assert.equal(ended.error, 'plan.md isn’t in the Reading club folder, so there is nothing to list.');
+  assert.equal(ended.result, undefined, 'what it wrote last is not a result');
+  assert.deepEqual(s.types(j.id).filter((t) => t === 'done' || t === 'failed'), ['failed']);
+  assert.match(s.jobs.takeNews('tab-1'), /“List the books”: failed: plan\.md isn’t in the Reading club folder/);
+  assert.equal(s.kept().jobs.find((x) => x.id === j.id).failing, undefined, 'nothing is left over for a later run');
+
+  // The same last message with no job_fail: done, as it always was. Kea never reads a failure out of the words.
+  const k = s.jobs.start({ goal: 'Read plan.md and list the books.', title: 'List again' }, { chat: 'tab-1' });
+  await settle();
+  s.adapter.last().finish({ text: 'I couldn’t find a June book, so the list has five lines: March to July.' });
+  await settle();
+  assert.equal(s.jobs.get(k.id).state, 'done');
+
+  // Said, and then the person tells the job where the file is: it goes on, and ends done.
+  const m = s.jobs.start({ goal: 'Read plan.md and list the books.', title: 'List once more' }, { chat: 'tab-1' });
+  await settle();
+  const first = s.adapter.last();
+  assert.equal(s.jobs.fail(`job:${m.id}`, 'plan.md isn’t there.'), true);
+  first.refuse = true; // (its answer is ending: what the person says now waits for it)
+  assert.match(s.jobs.send(m.id, 'It is in the Plans folder.'), /goes on with that next/);
+  first.finish({ text: 'Couldn’t read plan.md.' });
+  await settle();
+  assert.equal(s.jobs.get(m.id).state, 'running', 'it carries on with what the person said');
+  s.adapter.last().finish({ text: 'Five books listed.' });
+  await settle();
+  assert.deepEqual([s.jobs.get(m.id).state, s.jobs.get(m.id).result], ['done', 'Five books listed.']);
+  assert.equal(s.jobs.fail('job:j00000', 'x'), false);
 });
 
 // ---------- An AI that was named for a job and is no longer there (the person switched AIs) ----------

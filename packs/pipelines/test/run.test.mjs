@@ -71,6 +71,7 @@ test('a run: each step a job on the AI it names, in order, each handed what the 
   assert.match(a.goal, /Run step 1 of 2 of the pipeline “Weekly ideas”: “Find ideas”\./);
   assert.match(a.goal, /What started this run: the person ran it\./);
   assert.match(a.more, /You are running one step of a pipeline the person designed with Kea and approved/);
+  assert.match(a.more, /When the step can't be done .* call job_fail with exactly what failed and why, then stop/, 'a step that can’t do its work says so through the tool, so it ends failed and the run stops there');
   assert.match(a.more, /keeps only the ones with a clear hook/, 'the pipeline’s instructions');
   assert.match(a.more, /three named sites/, 'and the step’s own');
   assert.equal(/five best ideas/.test(a.more), false, 'not another step’s');

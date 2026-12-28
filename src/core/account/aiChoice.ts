@@ -74,3 +74,20 @@ export function programFor(model?: string): { engine: EngineId; model: string } 
   if (c.engine !== 'claude-code' && PROGRAMS.includes(c.engine) && !named) return { engine: c.engine, model: c.model };
   return { engine: 'claude-code', model: named ? model! : c.engine === 'claude-code' ? c.model : '' };
 }
+
+/** An engine's name in a sentence (as electron/core/engine/install.cjs LABELS and the jobs' own line). */
+export const ENGINE_LABELS: Partial<Record<EngineId, string>> = { 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', antigravity: 'Antigravity', api: 'your own AI', 'kea-account': 'Kea’s AI' };
+/**
+ * Work set to run on an AI the person no longer has on this PC runs on the one chosen now, and says so in one line
+ * (the same line a background job gives: electron/core/jobs/jobs.cjs moveToChoice). → that line, or '' when the work
+ * stays where it was set: its AI is installed and signed in, it is the chosen one anyway, nothing of the person's own
+ * is chosen (Kea's included AI is never a place to move to), or its state isn't known (it says what is missing when
+ * it runs).
+ *   named: the engine the work names   chosen: Settings → AI   status: what that engine says of itself
+ */
+export function movedLine(named: EngineId, chosen: EngineId, status: { installed?: boolean; loggedIn?: boolean } | null | undefined): string {
+  if (!status || named === chosen || chosen === 'kea-account') return '';
+  if (status.installed !== false && status.loggedIn !== false) return '';
+  const name = (id: EngineId) => ENGINE_LABELS[id] || id;
+  return `On ${name(chosen)}, because ${name(named)} ${status.installed === false ? 'isn’t set up' : named === 'api' ? 'isn’t connected' : 'isn’t signed in'} on this PC.`;
+}

@@ -8,7 +8,7 @@ import { goFromChat, noteSaid } from '../core/goto/go';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
-import { aiEngine, aiProvider, ownMain, programFor, type EngineId } from '../core/account/aiChoice';
+import { aiEngine, aiProvider, movedLine, ownMain, programFor, type EngineId } from '../core/account/aiChoice';
 import { builderUses, kindKey, routeOfBrain } from './brains';
 import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
@@ -235,6 +235,20 @@ function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; mod
   const r = routeOfBrain(id, aiProvider(), ownMain());
   return r.via === 'local' ? null : { via: r.via, model: r.model };
 }
+/**
+ * The builder's AI when it is a program that isn't the one chosen now (the person's Claude plan, named by "Building
+ * pipelines" while Codex runs Kea): whether it is still installed and signed in on this PC. → '' when it is (or when
+ * the builder isn't such a program), else the line that says the chosen AI builds and why (aiChoice.ts movedLine).
+ */
+const movedSaid = new Map<string, string>(); // chat → the line it was last given
+async function builderMoved(built: { via: 'kea' | 'api' | 'plan' | 'own'; model: string }): Promise<string> {
+  if (built.via !== 'plan') return '';
+  const named = programFor(built.model).engine;
+  const chosen = aiEngine().engine;
+  if (named !== 'claude-code' || named === chosen) return '';
+  const st = await Promise.resolve(api.assistant?.planStatus?.()).catch(() => null);
+  return movedLine(named, chosen, st);
+}
 
 /**
  * The folder a chat works in on the plan, where Claude Code's own file tools and commands work: the open file's
@@ -349,7 +363,12 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
   // (The AI chosen for building: a pipeline's chat, and any sidebar chat once the person asks to build something there.)
   if (!opts.via && /^project_/.test(String(opts.feature || ''))) buildingChats.add(tabId);
-  const built = !opts.via && (hooks?.noun === 'pipeline' || buildingChats.has(tabId)) ? builderBrain(tabId) : null;
+  let built = !opts.via && (hooks?.noun === 'pipeline' || buildingChats.has(tabId)) ? builderBrain(tabId) : null;
+  // (The builder's AI isn't installed or signed in on this PC any more, the person switched AIs: the AI chosen now
+  // builds, and the chat says so in one line, as a background job does. The setting is left as it is, so the builder
+  // is that AI again once it is back.)
+  const moved = built ? await builderMoved(built) : '';
+  if (moved) built = null;
   if (built) opts = { ...opts, via: built.via, model: built.model };
   // (Kea 0.186: another AI runs everything: the sidebar too, on the model chosen in Settings → AI.)
   if (!opts.via && aiProvider() === 'own') opts = { ...opts, via: 'own', model: ownMain() };
@@ -390,7 +409,8 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     patchChat(tabId, { assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, pageSent: undefined });
   }
   if (prior.restored) patchChat(tabId, { restored: false });
-  if (recap) content.push({ type: 'text', text: recapBlock(recap) });
+  // (A chat beside something open is about it; a plain chat is about no file, and the recap doesn't say it is.)
+  if (recap) content.push({ type: 'text', text: recapBlock(recap, hooks && !hooks.workspace ? hooks.noun : '') });
   // (Typed just before Stop: in the chat, but perhaps not in the session carried on. A recap has it already.)
   const missed = unseen.get(tabId);
   unseen.delete(tabId);
@@ -521,6 +541,11 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     files: [...(assignment && giving ? [{ name: `Assignment: ${assignment.label}` }] : []), ...files.map((a) => ({ name: a.name, thumb: a.mime.startsWith('image/') ? a.dataUrl : undefined }))],
     ...(cards?.sent.length ? { links: cards.sent } : {})
   });
+  // (Said once in a chat, and again only when the reason changes.)
+  if (moved && movedSaid.get(tabId) !== moved) {
+    movedSaid.set(tabId, moved);
+    addItem(tabId, { kind: 'note', text: moved });
+  } else if (!moved) movedSaid.delete(tabId);
   if (run.stopped || !live()) return;
   // (A chat is in the list from its first message, not only once it is answered.)
   if (!opts.system && !chatOf(tabId).chatId) saveChat(tabId, true);

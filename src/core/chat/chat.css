@@ -278,6 +278,30 @@
   font: inherit;
   cursor: pointer;
 }
+/* (The title gives way before it runs under what stands beside it: a long one ends in "…", whole in its tooltip.) */
+.as-job-title .as-step-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-job-title .chev {
+  flex: none;
+}
+.as-job-err {
+  color: var(--danger);
+}
+.as-job-why {
+  color: var(--text-3);
+}
+/* (What stands beside the title, a running job's last report, keeps a share of the line when the title is long.) */
+.as-job-head .as-job-note {
+  flex: 1 1 35%;
+}
+/* Kea's line about a request (which AI answers it, and why): a sentence, so it wraps. */
+.chat-note {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
 .as-job-title .chev.open {
   transform: rotate(90deg);
 }
