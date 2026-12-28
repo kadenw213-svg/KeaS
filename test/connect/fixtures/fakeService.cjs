@@ -244,7 +244,10 @@ ${boxes}${framed}
     if (rest === '/pay') {
       if (req.method !== 'POST') return go(res, `${root}/checkout`);
       const b = await bodyOf(req);
-      // (A checkout whose card boxes are only in a frame: the card is what its frame was given.)
+      // (A checkout whose card boxes are only in a frame: the card is what its frame was given. The frame reports each
+      // box as it is typed in, in the background, so give the last of those a moment to arrive, as a payment provider's
+      // frame holds its own boxes until the page submits.)
+      if (b.framed === 'only') for (let t0 = Date.now(); !(state.frameGot.cardnumber && state.frameGot.exp && state.frameGot.cvc) && Date.now() - t0 < 3000; ) await new Promise((r) => setTimeout(r, 25));
       if (b.framed === 'only') Object.assign(b, { cardnumber: state.frameGot.cardnumber, exp: state.frameGot.exp, cvc: state.frameGot.cvc });
       const number = String(b.cardnumber || '').replace(/\D/g, '');
       const why = number.length < 12 ? 'Type your card number.' : !/^\d{3,4}$/.test(String(b.cvc || '')) ? 'Type the security code.' : !/^\d\d\/\d\d$/.test(String(b.exp || '')) ? 'Type the expiry.' : '';
