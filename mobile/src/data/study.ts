@@ -155,14 +155,6 @@ export function setKnown(feed: Feed, setId: string, keys: string[]) {
   void feed;
 }
 
-/** Teach lessons kept for a question (teach.json, every device's). */
-export const lessonsOf = (feed: Feed, k: string): any[] => progressOf(feed)['teach.json']?.[k] || [];
-export function saveLesson(k: string, lesson: any) {
-  change((f) => {
-    const t = (f['teach.json'] ||= {});
-    t[k] = [...(t[k] || []).filter((l: any) => l.id !== lesson.id), lesson];
-  });
-}
 export function forgetStudy() {
   mineFiles = {};
   localStorage.removeItem(KEY);

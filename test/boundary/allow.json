@@ -103,7 +103,6 @@
     "test/hubsync/sharedNames.test.mjs -> packs/school/main/sharedMaterial.cjs",
     "test/mobile/feedSync.test.mjs -> packs/school/main/phoneFeed.cjs",
     "test/mobile/phoneFeed.test.mjs -> packs/school/main/phoneFeed.cjs",
-    "test/mobile/teachPhone.test.mjs -> packs/school/main/teach.cjs",
     "test/office/gradeEstimate.test.mjs -> packs/school/lib/gradeEstimate.ts",
     "test/ownai/connectors.test.mjs -> packs/school/main/direct.cjs",
     "test/ownai/connectors.test.mjs -> packs/school/main/runner.cjs",

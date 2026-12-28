@@ -1,6 +1,5 @@
 // What the shared lesson pieces need from the app they run in, given by a context so the pieces themselves import
-// nothing from Electron: the desktop passes its picture search (api.figures.find) and LaTeX-to-text; the phone its own
-// (mobile/src/teachPhone.ts findFigure). Without a provider, no pictures are looked up and math shows as written.
+// nothing from Electron: the desktop passes its picture search (api.figures.find) and LaTeX-to-text. Without a provider, no pictures are looked up and math shows as written.
 import { createContext, useContext } from 'react';
 
 export interface FoundPicture {
