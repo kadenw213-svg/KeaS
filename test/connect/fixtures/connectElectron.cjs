@@ -424,7 +424,12 @@ app.whenReady().then(async () => {
       const stuck = new BrowserWindow({ show: true, width: 600, height: 400, webPreferences: { partition: 'persist:class-site-test', sandbox: true, contextIsolation: true } });
       await stuck.loadURL(`${root}/hang`);
       const stuckTab = front.track(stuck, 'school library');
-      await sleep(1200);
+      // (Wait until its script has really taken the page over: on a busy PC that can take longer than a moment.)
+      for (let t0 = Date.now(); Date.now() - t0 < 15_000; ) {
+        const answered = await Promise.race([stuck.webContents.executeJavaScript('1').then(() => true, () => true), sleep(700).then(() => false)]);
+        if (!answered) break;
+        await sleep(200);
+      }
       const frozen = await T('browser_read', { tab: stuckTab });
       const hangVisits = site.state.visits['hang:ridgeview'];
       stuck.destroy();
