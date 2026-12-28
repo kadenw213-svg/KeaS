@@ -14,6 +14,8 @@ export interface ToolScope {
   tab?: string;
   /** Only that chat's own editor tools. */
   only?: boolean;
+  /** A voice call (core/voice): the tools of the file in front, for a conversation that has no chat to show cards in. */
+  call?: boolean;
   /** Another open file's editor tools, for a chat working in it (find_tools / use_tool with `file`). */
   file?: string;
   /** A project folder's tools. */

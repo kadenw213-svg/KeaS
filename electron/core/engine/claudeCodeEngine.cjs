@@ -52,9 +52,9 @@ const planEnv = () => {
  * refuses a command line over 32,767 characters (audit 2026-12-13: the builder couldn't start on the plan). The file is
  * named by its content, so a warm session and the next message share it.
  */
-function systemArgs(system) {
+function systemArgs(system, flag = '--system-prompt') {
   const text = String(system || '');
-  if (text.length < 8000) return ['--system-prompt', text];
+  if (text.length < 8000) return [flag, text];
   const dir = path.join(os.tmpdir(), 'kea-plan-system');
   const file = path.join(dir, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 24)}.md`);
   try {
@@ -62,9 +62,9 @@ function systemArgs(system) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(file, text);
     }
-    return ['--system-prompt-file', file];
+    return [`${flag}-file`, file];
   } catch {
-    return ['--system-prompt', text.slice(0, 24000)];
+    return [flag, text.slice(0, 24000)];
   }
 }
 
@@ -93,8 +93,12 @@ const connectorsFor = (spec, on = true) => (spec && typeof spec.connectors === '
  * `connectors`: whether the person's own MCP servers and claude.ai connectors load beside Kea's.
  * `chrome`: whether the run may use the person's own Chrome through the Claude in Chrome extension
  * (connect/claudeChrome.cjs): its tools load, and every one of them is asked of Kea's permission tool.
+ * `call`: a voice call (core/voice/call.cjs) instead of a turn: Claude Code's own screen in a terminal nobody sees,
+ * opened with `/voice call`, with the same tools, folder and instructions. What differs: no stream-json; Kea's
+ * instructions are added to Claude Code's own (its call needs those); and what isn't allowed is asked on that screen,
+ * which the call hands to the person (Claude Code takes a permission tool only with -p).
  */
-function planArgs(spec, mcp, connectors = false, chrome = false) {
+function planArgs(spec, mcp, connectors = false, chrome = false, call = false) {
   const ws = workspaceOf(spec);
   const web = spec.web === 'search' ? 'WebSearch' : spec.web ? 'WebSearch,WebFetch' : '';
   // In a folder, Claude Code's own file tools and shell, like a coding session: --restricted keeps the file tools
@@ -107,26 +111,30 @@ function planArgs(spec, mcp, connectors = false, chrome = false) {
   // the gate answers (files in the folder and commands there: yes; a connector that only reads or makes a draft: yes;
   // one that sends, posts, deletes or pays: the person is asked in the chat). Otherwise nothing else may run at all.
   const asks = !!ws || connectors || chrome;
+  const system = chrome ? `${String(spec.system || '')}\n\n${claudeChrome.SYSTEM}` : spec.system;
   const args = [
-    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    // (The command that opens the call comes before every option: after one it would be read as that option's value.)
+    ...(call ? ['/voice call'] : ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']),
     '--mcp-config', mcp,
     // (Connectors off: only Kea's server; none of the person's own.)
     ...(connectors ? [] : ['--strict-mcp-config']),
     '--tools', tools,
     '--allowedTools', allowed,
     ...(ws ? ['--restricted'] : []),
-    ...(asks ? ['--permission-mode', ws ? 'acceptEdits' : 'default', '--permission-prompt-tool', `mcp__kea__${control.PERMISSION_TOOL}`] : ['--permission-mode', 'dontAsk']),
+    ...(call ? ['--permission-mode', ws ? 'acceptEdits' : 'default'] : asks ? ['--permission-mode', ws ? 'acceptEdits' : 'default', '--permission-prompt-tool', `mcp__kea__${control.PERMISSION_TOOL}`] : ['--permission-mode', 'dontAsk']),
     // (None of the person's own Claude Code settings or hooks: the run's folder has none of its own either.)
     '--setting-sources', 'project',
     // (The gate rule goes on every run, so Chrome's tools are asked of Kea even if the person's Claude Code turns them on by itself.)
     ...(chrome ? claudeChrome.ARGS : claudeChrome.GATE),
-    ...systemArgs(chrome ? `${String(spec.system || '')}\n\n${claudeChrome.SYSTEM}` : spec.system)
+    ...systemArgs(system, call ? '--append-system-prompt' : '--system-prompt')
   ];
   if (spec.model) args.push('--model', String(spec.model));
   if (spec.effort) args.push('--effort', String(spec.effort));
   if (spec.resume) args.push('--resume', String(spec.resume));
   // (A document copied with Save as carries on its original's conversation in a session of its own: docChats.cjs.)
   if (spec.resume && spec.fork) args.push('--fork-session');
+  // (A call's session has an id Kea chose, so what was said can be read from Claude Code's record of it afterwards.)
+  if (call && spec.session) args.push('--session-id', String(spec.session));
   return args;
 }
 /** The scope of Kea's tools a run gets (docs/contracts/stage2.md): all of its chat's, only its chat's own, or none. */

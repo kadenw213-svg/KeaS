@@ -24,10 +24,12 @@
     "@anthropic-ai/sdk": "0.135.0",
     "@ghostery/adblocker-electron": "^2.18.2",
     "@pdf-lib/fontkit": "1.1.1",
+    "@xterm/headless": "6.0.0",
     "dompurify": "3.4.17",
     "electron-updater": "^6.3.9",
     "markdown-it": "^14.3.3",
     "node-llama-cpp": "^3.21.1",
+    "node-pty": "1.1.0",
     "onnxruntime-node": "1.24.3",
     "sql.js": "^1.13.0",
     "tldts-experimental": "^7.4.18"
@@ -85,8 +87,8 @@
     "electron-builder": "^25.1.8",
     "exceljs": "^4.4.0",
     "harper.js": "2.10.0",
-    "jszip": "^3.10.1",
     "js-yaml": "^4.1.0",
+    "jszip": "^3.10.1",
     "lucide-react": "^0.460.0",
     "mammoth": "^1.8.0",
     "mathjax-full": "3.2.2",
@@ -107,6 +109,7 @@
   "build": {
     "appId": "com.kea.app",
     "afterPack": "scripts/fuses.cjs",
+    "npmRebuild": false,
     "productName": "Kea",
     "directories": {
       "output": "release",
@@ -132,7 +135,11 @@
       "!node_modules/@node-llama-cpp/mac-*/**",
       "!node_modules/node-llama-cpp/llama/gitRelease.bundle",
       "!node_modules/node-llama-cpp/llama/llama.cpp/**",
-      "!node_modules/node-llama-cpp/templates/**"
+      "!node_modules/node-llama-cpp/templates/**",
+      "!node_modules/node-pty/{build,deps,src,scripts,third_party,typings,node_modules}/**",
+      "!node_modules/node-pty/prebuilds/{darwin-*,win32-arm64}/**",
+      "!node_modules/node-pty/prebuilds/**/*.pdb",
+      "!node_modules/node-pty/prebuilds/*/conpty/**"
     ],
     "fileAssociations": [
       {
@@ -291,7 +298,8 @@
       "packs/*/main/engine/**",
       "packs/*/main/staff/**",
       "node_modules/onnxruntime-node/**",
-      "node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+      "node_modules/@anthropic-ai/claude-agent-sdk-*/**",
+      "node_modules/node-pty/**"
     ]
   },
   "homepage": "https://github.com/kadenw213-svg/kea",

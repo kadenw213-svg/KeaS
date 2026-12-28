@@ -1,7 +1,7 @@
-// Voice's ears (docs/contracts/stage19.md): the microphone, split into phrases at natural pauses (or taken whole
-// while the hold-to-talk key is down), each turned into text on this PC by Whisper in a worker
-// (src/lib/speechWorker.ts). Nothing is uploaded. What was heard goes to whoever listens with onHeard, in the order
-// it was said.
+// Voice typing's ears (docs/contracts/stage19.md): the microphone, split into phrases at natural pauses, each turned
+// into text on this PC by Whisper in a worker (src/lib/speechWorker.ts). Nothing is uploaded. What was heard goes to
+// whoever listens with onHeard, in the order it was said. (A call with Claude has nothing to do with this: Claude
+// Code opens the microphone itself.)
 import { api } from '../../lib/api';
 import { setting } from '../settings';
 import { voice } from './store';
@@ -9,13 +9,10 @@ import { voice } from './store';
 export interface Heard {
   text: string;
   seconds: number;
-  /** Said while the hold-to-talk key was down. */
-  held: boolean;
 }
 
 const SR = 16000;
 const FRAME = 512; // 32 ms
-const MAX_HOLD_FRAMES = Math.round((180 * SR) / FRAME); // three minutes in one hold
 let worker: Worker | null = null;
 let workerRepo = '';
 let workerReady: Promise<void> | null = null;
@@ -23,11 +20,7 @@ let stream: MediaStream | null = null;
 let ctx: AudioContext | null = null;
 let proc: ScriptProcessorNode | null = null;
 let opening: Promise<'ok' | 'setup' | 'error'> | null = null;
-let vad = false; // voice is on: phrases are cut at pauses
-let holding = false;
-let muted = false; // Kea is reading an answer aloud: its own voice is not the person's
 let inSpeech = false;
-let holdBuf: Float32Array[] = [];
 let resetPhrase = () => {};
 let seq = 0;
 let nextOut = 0;
@@ -61,7 +54,7 @@ export async function refreshVoiceModels() {
 function show(extra: { level?: number } = {}) {
   const s = voice();
   if (s.status === 'setup' || s.status === 'error' || s.status === 'loading') return;
-  const status = muted ? 'speaking' : !micOpen() ? 'off' : holding || inSpeech ? 'hearing' : 'listening';
+  const status = !micOpen() ? 'off' : inSpeech ? 'hearing' : 'listening';
   const level = extra.level ?? s.level;
   if (s.status !== status || Math.abs(s.level - level) > 0.005) s.set({ status, level: micOpen() ? level : 0 });
 }
@@ -110,14 +103,14 @@ function flush() {
   }
 }
 
-function transcribe(audio: Float32Array, held: boolean) {
+function transcribe(audio: Float32Array) {
   const id = seq++;
   const m = currentModel();
   const seconds = audio.length / SR;
   voice().set({ busy: voice().busy + 1 });
   pending.set(id, (text) => {
     voice().set({ busy: Math.max(0, voice().busy - 1) });
-    results.set(id, { text, seconds, held });
+    results.set(id, { text, seconds });
     flush();
   });
   worker!.postMessage({ type: 'transcribe', id, audio, englishOnly: !!m?.englishOnly, language: String(setting('voice.language') || 'auto') }, [audio.buffer]);
@@ -199,7 +192,7 @@ async function open(): Promise<'ok' | 'setup' | 'error'> {
   };
   const endPhrase = () => {
     // Ignore clicks and coughs: at least ~0.3 s of speech.
-    if (speechFrames >= 9) transcribe(join(buf), false);
+    if (speechFrames >= 9) transcribe(join(buf));
     resetPhrase();
   };
   resetPhrase();
@@ -212,18 +205,8 @@ async function open(): Promise<'ok' | 'setup' | 'error'> {
       for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
       const rms = Math.sqrt(sum / f.length);
       peak = Math.max(peak, rms);
-      if (holding) {
-        // The key is down: everything is what the person says, pauses included.
-        if (holdBuf.length < MAX_HOLD_FRAMES) holdBuf.push(f);
-        lastSpeech = performance.now();
-        continue;
-      }
       pre.push(f);
       if (pre.length > 10) pre.shift(); // ~0.3 s of lead-in
-      if (!vad || muted) {
-        if (inSpeech) resetPhrase();
-        continue;
-      }
       // Track background noise slowly; speech is a few times louder than it.
       if (!inSpeech) floor = floor * 0.97 + Math.min(rms, floor * 3) * 0.03;
       const thr = Math.max(0.004 + (10 - sensitivity) * 0.0025, floor * (1.5 + (10 - sensitivity) * 0.25));
@@ -242,10 +225,8 @@ async function open(): Promise<'ok' | 'setup' | 'error'> {
       }
     }
     show({ level: Math.min(1, peak * 12) });
-    if (vad && idleStop > 0 && performance.now() - lastSpeech > idleStop * 1000) idle();
+    if (idleStop > 0 && performance.now() - lastSpeech > idleStop * 1000) idle();
   };
-  // (What the button asked for while the model was loading.)
-  holdBuf = [];
   st.set({ status: 'listening' });
   show();
   return 'ok';
@@ -261,11 +242,10 @@ export function closeMic() {
   ctx = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
-  holding = false;
   inSpeech = false;
-  holdBuf = [];
+  resetPhrase();
   const s = voice();
-  if (s.status !== 'error' && s.status !== 'setup') s.set({ status: muted ? 'speaking' : 'off', level: 0 });
+  if (s.status !== 'error' && s.status !== 'setup') s.set({ status: 'off', level: 0 });
   // Free the model's memory a while after the last use.
   setTimeout(() => {
     if (!micOpen() && !opening && !pending.size) {
@@ -276,41 +256,8 @@ export function closeMic() {
   }, 120000);
 }
 
-/** Cut phrases at pauses (voice is on), or hear only while the key is held. */
-export function setVad(on: boolean) {
-  vad = on;
-  if (!on) resetPhrase();
-}
-
-/** The hold-to-talk key went down: everything until it comes up is one message. */
-export function holdStart() {
-  resetPhrase();
-  holdBuf = [];
-  holding = true;
-  show();
-}
-/** The key came up: what was said while it was down is turned into text (unless it was a shortcut, or too short to be a word). */
-export function holdEnd(cancel = false) {
-  if (!holding) return;
-  holding = false;
-  const bufs = holdBuf;
-  holdBuf = [];
-  if (!cancel && !standIn && worker && bufs.length * FRAME >= SR * 0.35) transcribe(join(bufs), true);
-  show();
-}
-export const isHolding = () => holding;
-
-/** While Kea reads an answer aloud the microphone hears Kea, not the person: nothing is taken from it. */
-export function setMuted(on: boolean) {
-  muted = on;
-  if (on) resetPhrase();
-  const s = voice();
-  if (s.status === 'setup' || s.status === 'error' || s.status === 'loading') return;
-  s.set({ status: on ? 'speaking' : !micOpen() ? 'off' : holding ? 'hearing' : 'listening' });
-}
-
 /** Turn audio (16 kHz, one channel) into text with the chosen speech model, as if it had been said. */
-export async function hearAudio(audio: Float32Array, held = false): Promise<string> {
+export async function hearAudio(audio: Float32Array): Promise<string> {
   const models = await refreshVoiceModels();
   const m = models.find((x) => x.id === modelId());
   if (!m?.installed) throw new Error('The speech model isn’t downloaded.');
@@ -320,7 +267,7 @@ export async function hearAudio(audio: Float32Array, held = false): Promise<stri
     // Negative ids keep these out of the said-in-order queue.
     const id = -1 - Math.floor(Math.random() * 1e9);
     pending.set(id, (text) => {
-      if (text.trim()) heard({ text, seconds, held });
+      if (text.trim()) heard({ text, seconds });
       resolve(text);
     });
     worker!.postMessage({ type: 'transcribe', id, audio, englishOnly: m.englishOnly, language: 'auto' }, [audio.buffer]);
@@ -328,4 +275,4 @@ export async function hearAudio(audio: Float32Array, held = false): Promise<stri
 }
 
 /** The stand-in's way in: this was said. */
-export const hearText = (text: string, held = false, seconds = 4) => heard({ text, seconds, held });
+export const hearText = (text: string, seconds = 4) => heard({ text, seconds });

@@ -16,7 +16,7 @@
 //                                                system's kind, which a purchase's Approve asks for)
 // each answered by window.__walkPage(id, { ok, tab?, error? }).
 // console.debug('[walk:window] <name>') is a screenshot of a window Kea opens beside its own: a tab of Kea's browser on
-// a page served from this PC, shown the way a hand-over shows it, with the voice button Kea draws over it
+// a page served from this PC, shown the way a hand-over shows it, with the call button Kea draws over it
 // (core/voice). The button is a view of its own, so the picture is the page with the button laid over it where it sits.
 'use strict';
 const fs = require('fs');
@@ -177,7 +177,7 @@ function attach(win, folder) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A tab of Kea's browser on a page from this PC, shown, with the voice button over it. → the picture. */
+/** A tab of Kea's browser on a page from this PC, shown, with the call button over it. → the picture. */
 async function agentWindowShot() {
   const { nativeImage } = require('electron');
   const http = require('http');
@@ -201,7 +201,7 @@ async function agentWindowShot() {
       await sleep(100);
       c = [...voice.chips.values()].find((x) => !x.win.isDestroyed() && x.win.isVisible() && x.win.getTitle() !== '' && !x.view.webContents.isLoading());
     }
-    if (!c) throw new Error('the window got no voice button');
+    if (!c) throw new Error('the window got no call button');
     const size = /^(\d{3,4})x(\d{3,4})$/.exec(String(process.env.KEA_CAPTURE_SIZE || ''));
     if (size) c.win.setContentSize(Number(size[1]), Number(size[2]));
     await c.view.webContents.insertCSS('*,*::before,*::after{transition:none!important;animation:none!important}');
@@ -229,28 +229,12 @@ async function agentWindowShot() {
       }
     }
     const picture = nativeImage.createFromBitmap(out, { width: W, height: H });
-    // Then the real thing, in that window, with voice on (the walk turned it on with a stand-in microphone): the
-    // hold-to-talk key pressed on the site's page reaches voice, and the button there turns voice off and on again.
-    const until = async (fn, what) => {
-      for (let i = 0; i < 40; i++) {
-        if (fn()) return;
-        await sleep(100);
-      }
-      throw new Error(what);
-    };
-    const page = c.win.webContents;
-    if (!voice.state().on) throw new Error('voice was not on when the window opened');
-    page.sendInputEvent({ type: 'keyDown', keyCode: 'Space', modifiers: ['control'] });
-    await until(() => voice.state().holding, 'holding Ctrl+Space in a window Kea opened did not reach voice');
-    page.sendInputEvent({ type: 'keyUp', keyCode: 'Space', modifiers: ['control'] });
-    await until(() => !voice.state().holding, 'letting go of Ctrl+Space in a window Kea opened did not reach voice');
-    const press = () => {
-      for (const type of ['mouseDown', 'mouseUp']) c.view.webContents.sendInputEvent({ type, x: b.width / 2, y: b.height / 2, button: 'left', clickCount: 1 });
-    };
-    press();
-    await until(() => !voice.state().on, 'the voice button in a window Kea opened did not turn voice off');
-    press();
-    await until(() => voice.state().on, 'the voice button in a window Kea opened did not turn voice back on');
+    // Then the real thing, in that window, with a call on (the walk started one on a stand-in for Claude Code): the
+    // button there hangs it up.
+    if (voice.state().status === 'off') throw new Error('no call was on when the window opened');
+    for (const type of ['mouseDown', 'mouseUp']) c.view.webContents.sendInputEvent({ type, x: b.width / 2, y: b.height / 2, button: 'left', clickCount: 1 });
+    for (let i = 0; i < 80 && voice.state().status !== 'off'; i++) await sleep(100);
+    if (voice.state().status !== 'off') throw new Error('the call button in a window Kea opened did not hang up');
     return picture;
   } finally {
     if (was === undefined) delete process.env.KEA_BROWSER_ALLOW_LOCAL;

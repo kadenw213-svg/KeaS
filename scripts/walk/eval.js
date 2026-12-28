@@ -1015,48 +1015,78 @@
   await sleep(500);
   await esc();
 
-  // ---------- Voice (docs/contracts/stage19.md): the button on, in Kea's window and in a window Kea opens ----------
-  // (A stand-in for the microphone and the speech model: nothing is recorded, and what "was said" is given here.)
+  // ---------- A call with Claude (docs/contracts/stage19.md): the button, the call's line, a question, hanging up ----------
+  // (A stand-in for Claude Code draws the call's screens, test/voice/fakeCall.cjs: no microphone opens and no AI runs.)
   const vn = num();
-  await step(`${vn}-voice-first-time`, async () => {
-    // (The real switch in a new profile: the speech model isn't downloaded, so the one card offers it. No microphone opens.)
+  const callAsked = new Map();
+  let callN = 0;
+  const callEarlier = window.__walkPage;
+  window.__walkPage = (id, r) => (callAsked.has(id) ? callAsked.get(id)(r) : callEarlier?.(id, r));
+  const main = (o) =>
+    new Promise((res) => {
+      const id = `call${++callN}`;
+      callAsked.set(id, res);
+      console.debug(`[walk:page] ${JSON.stringify({ id, ...o })}`);
+      setTimeout(() => res({ ok: false, error: 'the main process did not answer' }), 20000);
+    });
+  const pill = () => tid('call-pill');
+  const callIs = (look) => pill()?.dataset.call === look;
+  await step(`${vn}-call-needs-claude`, async () => {
+    // (The walk's AI isn't Claude Code: the button says in one line what a call needs, and nothing starts.)
     need(tid('new-chat'), 'New chat').click();
-    const b = need(tid('voice-button'), 'the voice button in the header');
-    if (b.dataset.voice !== 'off') throw new Error(`voice was ${b.dataset.voice} at the start`);
+    const b = need(tid('voice-button'), 'the microphone button in the header');
+    if (b.dataset.voice !== 'off') throw new Error(`the button was ${b.dataset.voice} at the start`);
     b.click();
-    const card = need(await waitFor(() => tid('voice-notice'), 8000), 'the one-time download card');
-    if (!/one-time download of the speech model/.test(card.textContent)) throw new Error(`the card says: ${card.textContent.slice(0, 200)}`);
-  }, 500);
-  tid('voice-button')?.click();
-  if (!(await waitFor(() => !tid('voice-notice'), 3000))) failed.push('voice: the download card did not go away when the button was pressed again');
-  await step(`${vn}-voice-on`, async () => {
-    need(window.__keaVoice, 'the voice hook').standIn(true);
-    const b = need(tid('voice-button'), 'the voice button in the header');
-    if (b.dataset.voice !== 'off') throw new Error(`voice was ${b.dataset.voice} before it was turned on`);
-    b.click();
-    need(await waitFor(() => tid('voice-button').dataset.voice === 'on', 5000), 'the button lit after a click');
-  }, 500);
-  // (A tab of Kea's browser, shown: the same switch is in it, lit because voice is on.)
+    need(await waitFor(() => qa('.toast').some((t) => /A call runs on your own Claude plan\. Choose Claude Code in Settings → AI, then call again\./.test(t.textContent)), 5000), 'the line saying what a call needs');
+    if (pill()) throw new Error('a call started on an AI that has no calls');
+  }, 300);
+  const before = tabs().tabs.length;
+  await step(`${vn}-call-listening`, async () => {
+    need(window.__keaVoice, 'the voice hook').call({ standIn: true });
+    need(await waitFor(() => callIs('listening'), 20000), `the call listening (it is ${pill()?.dataset.call || 'not on'})`);
+    if (tid('voice-button')) throw new Error('the microphone button is still there beside the call’s line');
+  }, 200);
+  await step(`${vn}-call-question`, async () => {
+    // (Claude Code asked on its own screen whether it may send an email: the question shows beside the call.)
+    const card = need(await waitFor(() => tid('call-ask'), 30000), 'the question Claude Code asked');
+    if (!/send_message/.test(card.textContent) || !tid('call-allow') || !tid('call-deny')) throw new Error(`the card says: ${card.textContent.slice(0, 200)}`);
+  }, 300);
+  try {
+    tid('call-allow').click();
+    need(await waitFor(() => !tid('call-ask'), 5000), 'the question gone once answered');
+    need(await waitFor(() => callIs('listening'), 20000), 'the call listening again after Allow');
+  } catch (e) {
+    failed.push(`call, Allow: ${String(e?.message || e)}`);
+  }
+  await step(`${vn}-call-muted`, async () => {
+    need(tid('call-mute'), 'Mute').click();
+    need(await waitFor(() => callIs('muted'), 8000), 'the call’s line saying Muted');
+  }, 300);
+  await step(`${vn}-call-narrow`, async () => {
+    const r = await main({ size: '900x700' });
+    need(r?.ok, `the window made narrow (${r?.error || ''})`);
+    await sleep(500);
+    const box = need(pill(), 'the call’s line').getBoundingClientRect();
+    if (box.right > window.innerWidth || box.left < 0) throw new Error('the call’s line is cut off in a narrow window');
+    for (const id of ['call-mute', 'call-hangup']) if (!shown(tid(id))) throw new Error(`${id} isn’t there in a narrow window`);
+  }, 300);
+  await main({ size: cfg.size || '1400x900' });
+  await sleep(400);
+  // (A tab of Kea's browser, shown: the call's button is in it, lit, and pressing it hangs up.)
   await new Promise((res) => {
-    const name = `${vn}-voice-agent-window`;
+    const name = `${vn}-call-agent-window`;
     waiting.set(name, res);
     console.debug(`[walk:window] ${name}`);
     setTimeout(res, 40000);
     done.push(name);
   });
-  await step(`${vn}-voice-take-me-to`, async () => {
-    // (Said, not typed: it goes through the same list as the bar and lands on the Calendar with no AI.)
-    const t0 = performance.now();
-    window.__keaVoice.say('Take me to my calendar.');
-    need(await waitFor(() => tabs().tabs.find((t) => t.id === tabs().activeId)?.kind === 'calendar', 3000), 'the Calendar after “Take me to my calendar.” was said');
-    goTimes['voice-take-me-to'] = Math.round(performance.now() - t0);
-  }, 700);
   try {
-    tid('voice-button').click();
-    need(await waitFor(() => tid('voice-button').dataset.voice === 'off', 5000), 'the button off after a second click');
-    window.__keaVoice.standIn(false);
+    need(await waitFor(() => !pill() && tid('voice-button')?.dataset.voice === 'off', 10000), 'the microphone button back after hanging up');
+    // (No chat opened and nothing that was said is on the screen; it is kept as a chat of the project.)
+    if (tabs().tabs.length !== before) throw new Error('the call opened a tab');
+    if (/Open Instagram and log in/.test(document.body.innerText.replace(/Call: Open Instagram[^\n]*/g, ''))) throw new Error('what was said is shown on the screen');
   } catch (e) {
-    failed.push(`voice off: ${String(e?.message || e)}`);
+    failed.push(`call, hung up: ${String(e?.message || e)}`);
   }
 
   // ---------- Settings: the first page, then every page of every category ----------

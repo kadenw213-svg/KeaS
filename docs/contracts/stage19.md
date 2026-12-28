@@ -1,7 +1,13 @@
-# Stage 19 contract: voice everywhere
+# Stage 19 contract: voice
 
-The person talks to Kea from any Kea window: the same one chat, every tool, and Kea answers out loud. One switch
-(voice on or off) and one key (hold to talk). What is said while Kea works reaches the work.
+Two things on one microphone button:
+
+- **A call with Claude.** The person presses the button (or Ctrl+Alt+V) in any Kea window and talks; Claude talks back
+  and works in Kea with what a chat has: the project's context, Kea's tools, Kea's browser, the person's connections.
+  No chat opens and nothing that is said is shown. It is Claude Code's own voice call, so it runs on the person's
+  Claude plan and sounds like Claude.
+- **Voice typing.** From a document's menu: Kea types what is said where the cursor is, with a speech model on this
+  PC. It works on any AI.
 
 If the code and this file disagree, the code is right and this file gets fixed in the same commit.
 
@@ -9,141 +15,180 @@ If the code and this file disagree, the code is right and this file gets fixed i
 
 | Part | File |
 |---|---|
-| The keys (hold to talk, Ctrl+Alt+V), with no Electron | `electron/core/voice/hotkey.cjs` |
-| The keys in every window, the button in the windows Kea opens, `window.api.voice` | `electron/core/voice/index.cjs`, `electron/core/ipc/voice.preload.cjs`, types in `src/lib/api/voice.ts` |
-| That button: its page, words and place | `electron/core/voice/chip.cjs`, `chipPreload.cjs` |
-| The switch, the key, starting up | `src/core/voice/index.ts` |
-| The microphone, phrases, the speech model | `src/core/voice/engine.ts` (the worker is `src/lib/speechWorker.ts`; models are `electron/editors/speech.cjs`) |
-| Talking to Kea: which chat, "take me to", the answer read aloud, jobs out loud | `src/core/voice/talk.ts` |
-| Typing what is said where the cursor is | `src/core/voice/typing.ts` |
-| The rules about words (cleaning, commands, "Kea, …", fit to read aloud, the line sent with a spoken message) | `src/core/voice/text.ts` |
+| The call: Claude Code in a hidden terminal, its state, its questions, hanging up | `electron/core/voice/call.cjs` |
+| Reading that terminal's screen (no Electron, no terminal) | `electron/core/voice/callScreen.cjs` |
+| Starting a call with a chat's command line, the key in every window, the button in the windows Kea opens, keeping what was said, `window.api.voice` | `electron/core/voice/index.cjs`, `electron/core/ipc/voice.preload.cjs`, types in `src/lib/api/voice.ts` |
+| The call's command line (the chat's, opened with `/voice call`) | `planArgs(..., call = true)` in `electron/core/engine/claudeCodeEngine.cjs` |
+| The key (Ctrl+Alt+V), with no Electron | `electron/core/voice/hotkey.cjs` |
+| The button in the other windows: its page, words and place | `electron/core/voice/chip.cjs`, `chipPreload.cjs` |
+| The call in Kea's window: starting it, its questions, its end | `src/core/voice/call.ts` |
+| What the call is about (Kea's instructions, as a chat's message gets them) | `callSpec`, `noteCall` in `src/lib/assistant.ts` |
+| The header's button and the call's line, the one card; Settings' extras | `src/core/voice/VoiceButton.tsx`, `VoiceSettings.tsx` |
+| Voice typing: on and off, the microphone and the speech model, typing at the cursor, the rules about words | `src/core/voice/index.ts`, `engine.ts` (the worker is `src/lib/speechWorker.ts`; models are `electron/editors/speech.cjs`), `typing.ts`, `text.ts` |
 | What voice is doing now | `src/core/voice/store.ts` |
-| The header's button, the one card; Settings' extras | `src/core/voice/VoiceButton.tsx`, `VoiceSettings.tsx` |
 | Settings | `src/core/settings/sections/voice.ts` |
-| Reading aloud (Windows' own voices) | `electron/editors/tts.cjs` |
-| Tests | `test/voice/keys.test.mjs`, `text.test.mjs`, `talk.test.mjs`; the spoken message in `test/chats/sidebar.test.mjs`; the walk |
+| Tests | `test/voice/call.test.mjs` (with the stand-in `fakeCall.cjs`), `keys.test.mjs`, `text.test.mjs`; the walk |
 
-## 2. The two ways to talk
+## 2. The call is Claude Code's
 
-- **Voice on** (the button, or Ctrl+Alt+V in any Kea window): Kea listens until it is turned off. The microphone is
-  cut into phrases at pauses; each phrase is turned into text on this PC and handed on in the order it was said.
-  Voice is off at every start of Kea.
-- **Hold to talk** (`voice.hotkey`, Ctrl+Space unless changed): everything said while the key is down is one message,
-  sent when it comes up, whether voice is on or not. With voice off the microphone is open only while the key is down.
-  A press shorter than about a third of a second sends nothing. Holding stops Kea's own voice.
+`call.cjs` runs `claude "/voice call" <options>` in a terminal nobody sees (node-pty, ConPTY). Claude Code opens the
+microphone and the speaker, hears, thinks and speaks; Kea adds nothing to the sound. The slash command comes before
+every option.
 
-Where what was heard goes:
+**Reading it.** Claude Code redraws only the characters that change ("spea" over "thin" makes "speaking"), so the
+output is drawn on a terminal in memory (`@xterm/headless`, 400 × 50) and the *lines* are read (`callScreen.read`):
 
-| Voice is | Said freely | Said with the key held |
-|---|---|---|
-| on, "Kea does what I say" (`voice.to: talk`) | to Kea | to Kea |
-| on, "Kea types what I say" (`voice.to: type`, or a document's Voice typing) | typed where the cursor is | to Kea |
-| off | not heard | to Kea |
+| On the screen | Means |
+|---|---|
+| `Call · connecting… · ctrl+x m to mute · ctrl+x h to hang up` | `connecting` |
+| `Call · listening · …`, `thinking`, `speaking` | that state; `to unmute` in the hint: the microphone is muted |
+| `User (voice): …`, `Claude (voice): …` | what was said (one line of it) |
+| `⎿ Started a call with Claude.`, `⎿ Ended the call.`, `⎿ <anything else>` | what a command answered; the last one explains a call that didn't start |
+| A line with the `❯` arrow and more lines starting in the same column | a question with answers to pick from |
 
-## 3. The keys, in every window
+The state Kea keeps: `{ status: 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended', muted, prompt }`
+(`'off'` in `index.cjs` and the window when there is no call).
 
-`electron/core/voice/index.cjs` listens to `before-input-event` on every page Kea has (`web-contents-created`): Kea's
-own window, Kea's browser tabs, class-site windows, Connect and sign-in windows, the library, Payroll. The held key
-is left to the page: Chromium drops the key-up that follows a key-down taken in the main process, and the key-up is
-what sends. A site sees Ctrl+Space go down, which types nothing; Kea's own window keeps the key from its editors
-itself (`isHoldKey`, index.ts). Ctrl+Alt+V is taken. `createKeys` (hotkey.cjs) is the state:
+**Keys Kea presses.** "Trust this folder?" is answered yes by Kea (the arrow starts on "No, exit": arrow down, then
+Enter). Mute is `/voice mute` / `/voice unmute` typed and entered; what the screen then says is what Kea shows. Hang
+up is `/voice hangup`, then ctrl+x h if the call's line is still there after 3 s, then the terminal is closed. The
+terminal is always closed at the end, and with it Claude Code and anything it started. `close()` in `call.cjs` keeps
+node-pty from starting its helper program first: an installed Kea can't run as plain Node (`scripts/fuses.cjs`), so
+that helper would be a second Kea.
 
-- the key going down → `{ type: 'hold', down: true }`; coming up → `down: false`. The modifier let go first ends it
-  too (and the Space still down types nothing). A window that loses the keyboard while the key is down ends it;
-- a key held by itself (right Ctrl, right Alt): pressing another key with it is a shortcut, so it is `cancel` and
-  nothing is sent;
-- Ctrl+Alt+V → `{ type: 'toggle' }`.
+**In the installer** (`package.json`, `build`): node-pty ships its own ready-made Windows files, so only `lib/` and
+`prebuilds/win32-x64` go in (about 1.6 MB, unpacked beside app.asar, and loaded from there: `loadPty` in
+`index.cjs`). `npmRebuild` is off: with it on, electron-builder tries to compile node-pty from source, which needs
+Visual Studio and fails the build without it. No other dependency is compiled.
 
-Commands go to Kea's own window on `voice:cmd` (`window.api.voice.onCmd`). When Kea's window is closed (Kea in the
-notification area), "turn voice on" opens it hidden and is passed on once its voice code says hello; a hold is not
-kept. The keys offered in Settings (`HOLD_KEYS` in text.ts) are exactly `KEYS` in hotkey.cjs (a test compares them).
+**One call at a time.** A second start is refused. The call ends when Kea quits (`before-quit`).
 
-## 4. The button
+**When it can't start** (one plain line, as a toast): Claude Code isn't installed; it isn't signed in; it is signed in
+with an API key and not a plan; it is older than 2.1.358 (the version is checked before starting, and "Unknown
+command" is read as too old); the microphone couldn't be used (Claude Code's own words are passed on); it didn't
+start in 90 s; it ended unexpectedly. `notReady` and `explain` in `call.cjs`.
 
-- **Kea's own window:** in the header, so on every screen: `VoiceButton` (`data-testid="voice-button"`,
-  `data-voice`: `off`, `loading`, `on`, `hearing`, `speaking`, `error`). Quiet while off, the accent while Kea
-  listens, a ring while it hears or answers. Nothing else shows while voice works.
+## 3. What the call has: a chat's turn
+
+`index.cjs start(spec)` builds the call the way the engine builds a chat's turn, with the same builders:
+
+- **Kea's tools:** `tools/server.cjs openRun({ scope: { tab, call: true }, chat })` and `--mcp-config`. `tab` is the
+  file or chat in front when the call started (its editor tools are the call's); `chat` is `call:<id>`, made for the
+  call. `scope.call` leaves `ask_person` out: a call asks out loud.
+- **The command line:** `planArgs(run, mcp, connectors, chrome, true)`. With `call`, it starts with `/voice call` and
+  has no `-p`, no stream-json and no `--permission-prompt-tool` (those are for a turn that isn't on a screen);
+  Kea's instructions go in `--append-system-prompt` (Claude Code's own instructions run its call) and
+  `--session-id` names the session so Kea can find its record. Everything else is the turn's: `--tools`,
+  `--allowedTools mcp__kea,…`, `--restricted` in a project folder, `--setting-sources project`, the model and effort,
+  the person's connectors (`--strict-mcp-config` when they are off), and their own Chrome when that is on
+  (`claudeChrome.ARGS`, and `GATE`, which makes its tools ask).
+- **Kea's instructions:** `callSpec(tab, chat, project)` in `assistant.ts`: what a chat's message gets (the guide, the
+  project's brief and notes, about me, the date, the page or file in front, the folder and connections paragraphs)
+  plus `CALL_NOTES`: it is a call, so say little and put anything long in a file; "open a tab", "open Instagram and
+  log in", "look at this" are Kea's browser; questions are asked out loud.
+- **Only on Claude Code.** With another AI picked in Settings → AI, the button says "A call runs on your own Claude
+  plan. Choose Claude Code in Settings → AI, then call again." and nothing starts.
+
+## 4. Permission: nothing hangs, and nothing is said yes to by voice alone
+
+- **Kea's tools** (everything under `mcp__kea`) are allowed on the command line and go through Kea's gate
+  (`tools/gate.cjs`) as in a chat. What the person said out loud is their own message for the gate
+  (`tools.noteSaid(chat, text)` at each `User (voice)` line), so a send they asked for runs. When the gate has to
+  ask, the question shows beside the call (the card under the header, **Allow** / **Don't**): `families.ts` sends a
+  `call:` chat's question to `askInCall` (`call.ts`). With no call on, the answer is no.
+- **Claude Code's own questions** (a tool that isn't allowed, a connector's send, a tool of their Chrome, a new MCP
+  server): Claude Code draws them in the terminal. Kea reads the question and shows it on the same card; **Allow**
+  presses the answer that says yes *this once* (never "yes, and don't ask again"), **Don't** presses the one that
+  says no (or Esc). A question that isn't a permission shows with its own answers as buttons. While one waits, the
+  buttons in Kea's other windows turn red and a press there brings Kea's window forward.
+- **Buying** is only ever Kea's approval card (`docs/contracts/stage15.md`, section 10). A purchase asked for in a
+  call shows that card under the header (`core/pay/store.ts`), and only the person's own press on Approve pays.
+  Nothing said approves it. When the call ends first, the purchase is over.
+- **Text from outside.** Claude Code's own web tools and the person's connectors don't pass Kea's gate, so a call
+  counts as having read outside text from its start (`gate.sawOutside`): the password store and sign-in codes stay
+  closed to it and an email goes only to people the person named, as in a chat that has read a page
+  (`tools/outsideText.cjs`). Kea's browser still signs in with saved sign-ins.
+- When the call ends, what it was waiting on the person for stops waiting (as when a chat's turn ends).
+
+## 5. What the person sees
+
+- **Kea's own window:** the microphone button in the header (`data-testid="voice-button"`). On a call it becomes one
+  quiet line (`call-pill`, `data-call`: `connecting`, `listening`, `thinking`, `speaking`, `muted`): a dot, a word
+  (Calling…, Listening, Working…, Talking, Muted), mute (`call-mute`) and hang up (`call-hangup`). In a narrow window
+  the word goes and the dot stays. No chat opens. Nothing that is said is shown.
 - **Every window Kea opens beside its own:** a 34 px round button near the bottom-left corner, above the line Kea's
-  browser draws along the bottom. It is a view of its own
-  over the page (`WebContentsView`, its own session, a page with no script and a preload with two channels), added
-  when a window is first shown (`browser-window-created`), so no window's code has to ask for it and the site under
-  it can't see, move or press it. It is not in what the AI reads or pictures of the page. `voice.skip(win)` leaves a
+  browser draws along the bottom. It is a view of its own over the page (`WebContentsView`, its own session, a page
+  with no script and a preload with two channels), added when a window is first shown, so the site under it can't
+  see, move or press it. It starts a call and hangs up, and shows what the call is doing. `voice.skip(win)` leaves a
   window out (the audience's screen while presenting).
-- Kea's window tells the main process what voice is doing (`window.api.voice.state`), and the main process passes it
-  to every button. A press there is a `toggle` with `away: true`.
-- **The one card** (`VoiceNotice`, `data-testid="voice-notice"`): the speech model's one-time download, or why the
-  microphone couldn't start. When that was asked for from another window, Kea's window comes to the front
-  (`window.api.voice.front`). Voice starts by itself when the download ends.
+- **Ctrl+Alt+V** in any Kea window, whatever page it shows (`before-input-event` on every page Kea has): start a
+  call, or hang up. When Kea's window is closed (Kea in the notification area), it is opened hidden and the call
+  starts once its voice code says hello.
+- **The one card** (`VoiceNotice`): during a call, a purchase to approve or a question (section 4); otherwise voice
+  typing's one-time download of the speech model, or why its microphone couldn't start.
 
-## 5. Talking to Kea (`talk.ts`)
+## 6. What was said is kept with the project
 
-`sayToKea(text, seconds, held)`:
+Nothing is shown during the call. When it ends, `index.cjs keep()`:
 
-1. The text is tidied (`clean`): no "[music]", no "um", and nothing for a short noise ("Thank you." in a second of
-   audio is what Whisper writes for a cough).
-2. With "Only when I say Kea first" (`voice.wake`) on, and not held: only what starts with the name goes on.
-3. "Stop listening" / "voice off" turns voice off; "be quiet" / "stop talking" stops the reading. Only when that is
-   all that was said.
-4. **Which chat** (`chatInFront`): the chat in front; a file's own chat when a file is in front; on a place or a
-   pack's screen, the chat voice last talked in, while it is open and still working or was talked to in the last ten
-   minutes. That is how talk guides work under way while the person looks at something else.
-5. Otherwise, on a place: "take me to …" goes through Stage 18's list with no chat (`goBySaying`): Kea goes there,
-   says "Opened …", and no engine runs. Anything else starts a chat in the picked workspace, as the message box under
-   the place does.
-6. In a chat it is `ask(chat, text, { spoken: true })`, the same call as a typed message. So:
-   - "take me to …" is Stage 18's fast path (`goFromChat`): no engine run;
-   - it is the person's own message for the gate (a send they asked for runs);
-   - it never approves a purchase: "buy it" brings the approval card up, and only a press on its Approve button pays
-     (`docs/contracts/stage15.md`, section 10). The hold-to-talk key is not such a press;
-   - said while the chat is answering, it goes into the run under way (`followUp`), and the chat's AI passes a change
-     for a running job on with `job_send` (Stage 10);
-   - the AI gets one line in front of it (`spokenHint`): it was heard, not typed, so a word may be wrong; answer in
-     one to three short plain sentences because the answer is read aloud; hand long work to a job;
-   - usage is recorded as `voice:chat:<editor>` (typed: `sidebar:chat:<editor>`).
+- reads what was said from Claude Code's own record of the session
+  (`<Claude Code's folder>/projects/<folder>/<session>.jsonl`, the `voice_call_talk` lines: every line whole), or,
+  when there is none, from the lines the screen showed;
+- saves it as a chat of the project the call was in (`core/chats`, titled `Call: <the first words>`): it is in the
+  project's list of chats, and opening it shows the conversation and carries on from it, as any chat does;
+- and, when a file or a chat was in front, gives it to that tab (`noteCall`): its next message carries what was said
+  on the call, so "do what we talked about" works there.
 
-**The answer, aloud.** When the chat stops being busy, the AI's last words of that turn are read (`replyOf`;
-"Opened …" for a place; "That didn't work. The reason is in the chat." for an error). A question the AI asks in the
-middle (`ask_person`) is read when it appears. With voice on, a chat's job asking a question, finishing or failing is
-read too. `forSpeech` strips code, tables, links and markdown marks and stops at the end of a sentence near 420
-characters; the whole answer is in the chat. While Kea reads, the microphone is not listened to (it would hear Kea).
-"Kea answers out loud" off (`voice.speak`): nothing is read, and the AI is not told its answer is.
+Usage is recorded as `voice:call` (`usageTally`), with the tokens when Claude Code's record has them, else as one
+call with its length.
 
-Reading uses the voices installed in Windows (`tts.cjs`), with `voice.speakVoice` and `voice.speakRate`.
+## 7. Voice typing
 
-## 6. Settings (Settings → AI & tools → Voice)
+A document's menu → Voice typing (`toggleTyping`). The microphone is cut into phrases at pauses; each is turned into
+text on this PC (Whisper) and typed where the cursor is, with "new line", "new paragraph" and "stop listening" as
+commands. While it is on, the header's button is lit and a press turns it off. It is off at every start of Kea, it
+stops when a call starts, and it can't be turned on during one (it would type what is said to Claude).
+
+## 8. Settings (Settings → AI & tools → Voice)
+
+A call has no settings: it uses the model and effort picked in Settings → AI, the microphone and speaker Windows has
+as its defaults, and Claude's own voice. The settings are voice typing's:
 
 | Setting | Default | |
 |---|---|---|
-| `voice.to` | `talk` | When voice is on: Kea does what I say, or types it where the cursor is |
 | `voice.model`, `voice.language` | `base`, `auto` | The speech model (Whisper, on this PC) |
-| `voice.hotkey` (Advanced) | `Ctrl+Space` | The key to hold: Ctrl+Space, Ctrl+Shift+Space, Ctrl+\`, right Ctrl, right Alt, F8, F9, Pause, none |
-| `voice.speak` (Advanced) | on | Kea answers out loud |
-| `voice.speakRate` (Advanced) | 1 | How fast (Windows' scale, -5 to 8) |
-| `voice.wake` (Advanced) | off | Only when I say "Kea" first |
-| `voice.idleStop` (Advanced) | 0 | Turn voice off after this much silence (0: never) |
+| `voice.idleStop` (Advanced) | 0 | Turn voice typing off after this much silence (0: never) |
 | `voice.commands`, `voice.filterFillers`, `voice.pause`, `voice.maxPhrase`, `voice.sensitivity`, `voice.noiseSuppression` (Advanced) | | Typing commands, and how phrases are heard |
-| `voice.mic`, `voice.speakVoice` | Windows default | Picked under the options: the microphone, and Kea's voice |
+| `voice.mic` | Windows default | Picked under the options |
 
-## 7. Tests and stand-ins
+## 9. Tests and stand-ins
 
-- `window.__keaVoice` (in a development copy and a built one alike): `standIn(true)` makes turning voice on open no
-  microphone and load no model; `say(text, { held })` is "this was said"; `hear(audio)` puts real 16 kHz audio through
-  the real model; `state()`.
-- `KEA_TTS_LOG=<file>`: nothing is said out loud; each line Kea would read is written there.
-- The walk (`scripts/walk.cjs`): the first-time card; voice on in the header; a tab of Kea's browser shown with its
-  button (`[walk:window]` in `devWalk.cjs`, where the hold key and the button are then pressed for real in that
-  window and must reach voice); "Take me to my calendar." said and timed.
+- `test/voice/fakeCall.cjs` stands in for Claude Code: it draws the call's screens the way Claude Code 2.1.358 draws
+  them (the trust question, connecting, listening, a partial redraw to speaking, what was said, a permission prompt)
+  and answers the keys. `test/voice/call.test.mjs` runs calls on it through a real hidden terminal: the states, what
+  was said, Allow and Don't, mute, hanging up, nothing left running, the errors, and the whole of `index.cjs` (the
+  tool server, the command line the program really got, the gate, the kept chat).
+- `KEA_CALL_CLAUDE=<JSON command>` (a development copy only, never an installed Kea): the program a call runs in
+  place of Claude Code. The walk sets it to the stand-in.
+- `window.__keaVoice`: `call({ standIn: true })` is the header's button without the "which AI" check (the main
+  process still runs a stand-in only in a development copy); for voice typing, `standIn(true)`, `say(text)`,
+  `hear(audio)`; `state()`.
+- The walk (`scripts/walk.cjs`): the line saying what a call needs; a call listening; Claude Code's question on the
+  card and Allow; muted; the call's line in a narrow window; a tab of Kea's browser with its button lit, pressed for
+  real to hang up (`[walk:window]` in `devWalk.cjs`); and that no tab opened and nothing said is on the screen.
 
-## 8. What went
+## 10. What went (2026-12-28)
 
-`src/components/VoiceTyping.tsx` (the floating voice-typing panel and its own microphone code), the Ctrl+Alt+V handler
-in `App.tsx`, and the panel's styles. Voice typing is now `voice.to: type` and the document menu's Voice typing, on
-the same microphone, model and button.
+The talk mode this replaced: voice on/off as a switch that sent what Whisper heard to a chat as a message
+(`src/core/voice/talk.ts`, `ask(..., { spoken: true })`, `spokenHint`), the answer read aloud with Windows' voices,
+the hold-to-talk key (`createKeys`, `voice.hotkey`), "Kea, …" (`voice.wake`), "take me to" by voice
+(`goBySaying`), and the settings `voice.to`, `voice.speak`, `voice.speakRate`, `voice.speakVoice`. Reading a document
+aloud (`electron/editors/tts.cjs`) is the editors' and stays.
 
-## 9. Not here
+## 11. Not here
 
-- The phone, and voice while Kea's window is closed and no Kea window is in front (the keys are Kea's windows' keys,
-  not the whole PC's).
-- A message that waited for a busy chat on an engine that can't take one mid-run is sent after the answer as a typed
-  one: it is not marked spoken and its answer is not read.
-- Reading starts when the answer ends, not while it is written.
+- Calls on another AI: Codex, Gemini and API keys have no voice call of their own to run.
+- The phone, and a key for the whole PC (Ctrl+Alt+V is Kea's windows' key).
+- Choosing the call's microphone or voice in Kea: they are Claude Code's and Windows'.
+- A question Claude Code asks on its screen is answered by a press on the card, not through Kea's gate: Kea decides
+  only for its own tools.

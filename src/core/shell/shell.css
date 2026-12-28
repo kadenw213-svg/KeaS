@@ -317,37 +317,87 @@
   background: var(--hover);
   color: var(--text);
 }
-/* The voice button (core/voice): quiet while off, the accent while Kea listens, a ring while it hears or answers. */
+/* The microphone button (core/voice): quiet until it is used. Lit while Kea types what is said (voice typing). */
 .voice-btn.is-on,
-.voice-btn.is-hearing,
-.voice-btn.is-speaking {
+.voice-btn.is-hearing {
   background: var(--accent);
   color: var(--on-accent);
 }
 .voice-btn.is-on:hover,
-.voice-btn.is-hearing:hover,
-.voice-btn.is-speaking:hover {
+.voice-btn.is-hearing:hover {
   background: var(--accent-strong);
   color: var(--on-accent);
 }
 .voice-btn.is-hearing {
   box-shadow: 0 0 0 calc(2px + var(--lvl, 0) * 4px) var(--accent-soft);
 }
-.voice-btn.is-speaking {
-  animation: voice-say 1.2s ease-in-out infinite;
+/* A call with Claude: the button becomes one quiet line (what the call is doing, mute, hang up). */
+.call-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 30px;
+  padding: 0 2px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  -webkit-app-region: no-drag;
 }
-.voice-btn.is-error {
+.call-pill .head-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+.call-pill .head-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.call-pill .call-end {
   color: var(--bad);
 }
-@keyframes voice-say {
+.call-word {
+  margin: 0 6px 0 7px;
+  white-space: nowrap;
+}
+.call-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.call-pill.is-connecting .call-dot,
+.call-pill.is-thinking .call-dot {
+  opacity: 0.45;
+}
+.call-pill.is-muted .call-dot {
+  background: var(--text-3);
+}
+.call-pill.is-speaking .call-dot {
+  animation: call-say 1.2s ease-in-out infinite;
+}
+@keyframes call-say {
   50% {
-    box-shadow: 0 0 0 5px var(--accent-soft);
+    box-shadow: 0 0 0 4px var(--accent-soft);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .voice-btn.is-speaking {
+  .call-pill.is-speaking .call-dot {
     animation: none;
     box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+}
+/* (A narrow window: the dot says what the word did.) */
+@media (max-width: 900px) {
+  .call-word {
+    display: none;
+  }
+  .call-pill {
+    padding-left: 8px;
+    gap: 4px;
   }
 }
 .head-chip {

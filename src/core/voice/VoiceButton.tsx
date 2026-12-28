@@ -1,53 +1,93 @@
-// The voice button in the header, on every screen (docs/contracts/stage19.md), and the one card voice ever shows:
-// the speech model's one-time download, or why the microphone couldn't start. While voice works there is nothing
-// but the lit button: what was said shows in the chat (or is typed where the cursor is).
+// The microphone button in the header, on every screen (docs/contracts/stage19.md): it calls Claude. While a call is
+// on it becomes a small line of its own: what the call is doing, mute, hang up. Nothing else shows: no chat opens and
+// what is said is not written out. The one card (VoiceNotice): during a call, a purchase to approve or a question for
+// the person; else voice typing's one-time download.
 import { useEffect } from 'react';
-import { Download, Loader2, Mic, Pause, Settings2, X } from 'lucide-react';
+import { Download, Loader2, Mic, MicOff, Pause, PhoneOff, Settings2, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatBytes } from '../../lib/util';
+import { PurchaseCard } from '../pay/PurchaseCard';
 import { openSettings, useSettings } from '../settings';
-import { refreshVoiceModels, toggleVoice, turnOff, turnOn, useVoice } from './index';
-import { holdKeyLabel } from './text';
+import { answerAsk, hangUp, muteCall, refreshVoiceModels, startCall, startTyping, stopTyping, useVoice } from './index';
+import type { CallAsk as Ask } from './store';
 
-/** What the button says, by state (the same words as the buttons in Kea's other windows: electron/core/voice/chip.cjs). */
-function titleOf(s: { on: boolean; status: string; mode: string; holding: boolean }, key: string) {
-  const hold = key ? `, or hold ${key} and talk` : '';
-  if (s.status === 'error') return 'Voice couldn’t start. Click to try again.';
-  if (s.status === 'setup') return 'Voice needs a one-time download.';
-  if (s.status === 'loading') return 'Voice is starting…';
-  if (s.holding) return 'Kea is listening. Let go to send.';
-  if (!s.on) return `Voice is off. Click to talk to Kea${hold}. (Ctrl+Alt+V)`;
-  if (s.status === 'speaking') return 'Kea is answering. Click to turn voice off.';
-  return s.mode === 'type' ? 'Voice is on: Kea types what you say. Click to turn it off. (Ctrl+Alt+V)' : 'Voice is on: say what Kea should do. Click to turn it off. (Ctrl+Alt+V)';
-}
+/** What the call is doing, in a word. */
+const WORDS: Record<string, string> = { connecting: 'Calling…', listening: 'Listening', thinking: 'Working…', speaking: 'Talking' };
 
 export function VoiceButton() {
-  const on = useVoice((s) => s.on);
+  const call = useVoice((s) => s.call);
+  const calling = useVoice((s) => s.calling);
+  const typing = useVoice((s) => s.on);
   const status = useVoice((s) => s.status);
-  const mode = useVoice((s) => s.mode);
-  const holding = useVoice((s) => s.holding);
   // (How loud, in a few steps: the ring breathes with the voice without redrawing at every sample.)
   const level = useVoice((s) => (s.status === 'hearing' ? Math.round(s.level * 4) / 4 : 0));
-  const key = useSettings((s) => holdKeyLabel(s.values['voice.hotkey']));
-  const look = status === 'error' ? 'error' : status === 'loading' || status === 'setup' ? 'loading' : holding || status === 'hearing' ? 'hearing' : status === 'speaking' ? 'speaking' : on ? 'on' : 'off';
+  if (call.status !== 'off' || calling) {
+    const look = calling ? 'connecting' : call.muted && call.status === 'listening' ? 'muted' : call.status;
+    return (
+      <div className={`call-pill is-${look}`} role="status" data-testid="call-pill" data-call={look}>
+        <span className="call-dot" />
+        <span className="call-word">{look === 'muted' ? 'Muted' : WORDS[look] || 'On a call'}</span>
+        <button className="head-btn" title={call.muted ? 'Unmute your microphone' : 'Mute your microphone'} aria-label={call.muted ? 'Unmute' : 'Mute'} aria-pressed={call.muted} disabled={calling || call.status === 'connecting'} onClick={muteCall} data-testid="call-mute">
+          {call.muted ? <MicOff size={15} /> : <Mic size={15} />}
+        </button>
+        <button className="head-btn call-end" title="Hang up (Ctrl+Alt+V)" aria-label="Hang up" onClick={hangUp} data-testid="call-hangup">
+          <PhoneOff size={15} />
+        </button>
+      </div>
+    );
+  }
+  // (Voice typing, turned on from a document's menu: the button shows it and turns it off.)
+  if (typing || status === 'loading') {
+    return (
+      <button className={`head-btn voice-btn ${status === 'hearing' ? 'is-hearing' : 'is-on'}`} style={{ ['--lvl' as any]: level }} title="Kea is typing what you say. Click to stop." aria-label="Voice typing" aria-pressed onClick={stopTyping} data-testid="voice-button" data-voice={status === 'loading' ? 'loading' : 'typing'}>
+        {status === 'loading' ? <Loader2 size={16} className="spin" /> : <Mic size={16} />}
+      </button>
+    );
+  }
   return (
-    <button
-      className={`head-btn voice-btn is-${look}`}
-      style={{ ['--lvl' as any]: level }}
-      title={titleOf({ on, status, mode, holding }, key)}
-      aria-label="Voice"
-      aria-pressed={on}
-      onClick={() => toggleVoice()}
-      data-testid="voice-button"
-      data-voice={look}
-    >
-      {status === 'loading' ? <Loader2 size={16} className="spin" /> : <Mic size={16} />}
+    <button className="head-btn voice-btn" title="Call Claude: talk, and Claude talks back and works in Kea. (Ctrl+Alt+V)" aria-label="Call Claude" onClick={() => void startCall()} data-testid="voice-button" data-voice="off">
+      <Mic size={16} />
     </button>
   );
 }
 
-/** The one-time download of the speech model, or why voice couldn't start. Nothing otherwise. */
+/** A question during a call: Allow / Don’t, or the question's own answers. */
+function CallAsk({ ask }: { ask: Ask }) {
+  return (
+    <div className="voice-panel" role="alertdialog" aria-label="Claude is asking" data-testid="call-ask">
+      <div className="voice-setup">
+        <div className="voice-title">{ask.from === 'kea' ? 'Allow this?' : 'Claude is asking'}</div>
+        <div className="muted call-ask-text">{ask.text}</div>
+        <div className="voice-row">
+          {ask.options.length ? (
+            ask.options.map((o, i) => (
+              <button key={i} className="btn sm" onClick={() => answerAsk(i)}>
+                {o}
+              </button>
+            ))
+          ) : (
+            <>
+              <button className="btn sm primary" onClick={() => answerAsk(true)} data-testid="call-allow">
+                Allow
+              </button>
+              <button className="btn sm" onClick={() => answerAsk(false)} data-testid="call-deny">
+                Don’t
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The one card voice ever shows: a question for the person during a call; else voice typing's one-time download of
+ * the speech model, or why its microphone couldn't start. Nothing otherwise.
+ */
 export function VoiceNotice() {
+  const ask = useVoice((s) => s.ask);
+  const purchase = useVoice((s) => s.purchase);
   const status = useVoice((s) => s.status);
   const error = useVoice((s) => s.error);
   const models = useVoice((s) => s.models);
@@ -56,6 +96,14 @@ export function VoiceNotice() {
   useEffect(() => {
     if (show) void refreshVoiceModels();
   }, [show]);
+  // (A purchase is approved only on its own card, with the person's own press. core/pay/PurchaseCard.tsx.)
+  if (purchase)
+    return (
+      <div className="voice-panel" role="alertdialog" aria-label="A purchase to approve" data-testid="call-purchase">
+        <PurchaseCard id={purchase} />
+      </div>
+    );
+  if (ask) return <CallAsk ask={ask} />;
   if (!show) return null;
   const m = models.find((x) => x.id === modelKey);
   const dl = m?.download;
@@ -63,17 +111,17 @@ export function VoiceNotice() {
     <div className="voice-panel" role="status" data-testid="voice-notice">
       {status === 'error' ? (
         <div className="voice-setup">
-          <div className="voice-title">Voice couldn’t start</div>
+          <div className="voice-title">Voice typing couldn’t start</div>
           <div className="muted">{error}</div>
           <div className="voice-row">
-            <button className="btn sm primary" onClick={() => void turnOn()}>
+            <button className="btn sm primary" onClick={() => void startTyping()}>
               Try again
             </button>
           </div>
         </div>
       ) : (
         <div className="voice-setup">
-          <div className="voice-title">Voice runs on this PC</div>
+          <div className="voice-title">Voice typing runs on this PC</div>
           <div className="muted">
             {m ? (
               <>
@@ -117,7 +165,7 @@ export function VoiceNotice() {
         <button className="icon-btn sm" title="Voice settings" onClick={() => openSettings('voice')}>
           <Settings2 size={15} />
         </button>
-        <button className="icon-btn sm" title="Close" onClick={turnOff}>
+        <button className="icon-btn sm" title="Close" onClick={stopTyping}>
           <X size={16} />
         </button>
       </div>

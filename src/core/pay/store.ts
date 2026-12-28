@@ -1,6 +1,6 @@
 // Purchases waiting for the person, in this window (electron/core/logins/checkout.cjs; docs/contracts/stage15.md,
 // section 10). The main process owns them; this keeps what it says and puts a purchase's approval card into the
-// chat that asked for it. A purchase from a run with no one at it is queued, and shows under "Waiting for you"
+// chat that asked for it (beside the call, for one asked for in a voice call). A purchase from a run with no one at it is queued, and shows under "Waiting for you"
 // (shell/NeedsYou.tsx). The card itself is PurchaseCard.tsx, wherever it is drawn.
 import { create } from 'zustand';
 import { api } from '../../lib/api';
@@ -8,6 +8,7 @@ import type { Purchase, SavedCard } from '../../lib/api/pay';
 import { uid } from '../../lib/util';
 import { useTabs } from '../../store';
 import { patchChat, useAssistant } from '../chat/store';
+import { useVoice } from '../voice/store';
 
 interface PayState {
   byId: Record<string, Purchase>;
@@ -36,6 +37,15 @@ function take(p: Purchase) {
   if (!p || !p.id) return;
   usePay.setState((s) => ({ byId: { ...s.byId, [p.id]: p } }));
   if (p.origin !== 'chat') return;
+  // (Asked for in a voice call, which has no chat: the card shows beside the call. core/voice/VoiceButton.tsx.)
+  if (/^call:/.test(p.chat)) {
+    const v = useVoice.getState();
+    if (p.state === 'waiting' && v.call.status !== 'off') {
+      v.set({ purchase: p.id });
+      void api.pay?.shown(p.id);
+    } else if (v.purchase === p.id && p.state !== 'paying') v.set({ purchase: '' });
+    return;
+  }
   const open = useTabs.getState().tabs.some((t) => t.id === p.chat);
   const has = open && itemOf(p.chat, p.id);
   if (p.state === 'waiting' && open && !has) {

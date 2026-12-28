@@ -1,22 +1,35 @@
-// What voice is doing now (docs/contracts/stage19.md). The button in the header, the buttons in Kea's other windows
-// and the one-time download card all draw from this.
+// What voice is doing now (docs/contracts/stage19.md): the call with Claude, and voice typing. The button in the
+// header and the one card draw from this.
 import { create } from 'zustand';
-import type { SpeechModel } from '../../lib/api';
+import type { CallState, SpeechModel } from '../../lib/api';
+
+/** Voice typing: 'off'; 'setup' (the speech model isn't downloaded yet); 'loading'; 'listening'; 'hearing' (the person is talking); 'error'. */
+export type VoiceStatus = 'off' | 'setup' | 'loading' | 'listening' | 'hearing' | 'error';
 
 /**
- * 'off'; 'setup' (the speech model isn't downloaded yet); 'loading'; 'listening'; 'hearing' (the person is talking);
- * 'speaking' (Kea is reading its answer); 'error'.
+ * A question for the person during a call. `from`: 'screen', one Claude Code put on its own screen (a permission
+ * prompt: Allow / Don't; anything else: its own answers); 'kea', the gate's (a send they didn't ask for).
  */
-export type VoiceStatus = 'off' | 'setup' | 'loading' | 'listening' | 'hearing' | 'speaking' | 'error';
+export interface CallAsk {
+  id: string;
+  from: 'screen' | 'kea';
+  text: string;
+  /** The answers to show; none: Allow and Don't. */
+  options: string[];
+}
 
 export interface VoiceState {
-  /** Voice is on: Kea listens until it is turned off. */
+  /** The call with Claude (electron/core/voice/call.cjs). 'off': there is none. */
+  call: CallState;
+  /** Starting a call: Kea is putting together what it is about. */
+  calling: boolean;
+  /** A question for the person during the call: one Claude Code put on its screen, or the gate's. */
+  ask: CallAsk | null;
+  /** A purchase asked for in the call, waiting for the person's own press on Approve (core/pay). '' when none. */
+  purchase: string;
+  /** Voice typing is on: Kea types what is said where the cursor is. */
   on: boolean;
-  /** Where what is said goes: to Kea's chat, or typed where the cursor is. */
-  mode: 'talk' | 'type';
   status: VoiceStatus;
-  /** The hold-to-talk key is down. */
-  holding: boolean;
   /** How loud the microphone is, 0 to 1. */
   level: number;
   /** Phrases still being turned into text. */
@@ -27,11 +40,15 @@ export interface VoiceState {
   set(p: Partial<VoiceState>): void;
 }
 
+export const NO_CALL: CallState = { status: 'off', muted: false, prompt: null };
+
 export const useVoice = create<VoiceState>((set) => ({
+  call: NO_CALL,
+  calling: false,
+  ask: null,
+  purchase: '',
   on: false,
-  mode: 'talk',
   status: 'off',
-  holding: false,
   level: 0,
   busy: 0,
   loadProgress: 0,

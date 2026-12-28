@@ -1,5 +1,5 @@
-// Settings → Voice, under its own options: which microphone, which Windows voice reads Kea's answers, and the speech
-// models (download, delete).
+// Settings → Voice, under its own options, for voice typing: which microphone, and the speech models (download,
+// delete). (A call with Claude uses the microphone Windows has as its default, and Claude's own voice.)
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -11,26 +11,19 @@ export function VoiceSettingsExtras() {
   const models = useVoice((s) => s.models);
   const sel = useSettings((s) => (s.values['voice.model'] as string) || 'base');
   const mic = useSettings((s) => (s.values['voice.mic'] as string) || '');
-  const speaker = useSettings((s) => (s.values['voice.speakVoice'] as string) || '');
-  const speaks = useSettings((s) => s.values['voice.speak'] !== false);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
-  const [voices, setVoices] = useState<string[]>([]);
   useEffect(() => {
     void refreshVoiceModels();
     navigator.mediaDevices
       ?.enumerateDevices()
       .then((d) => setMics(d.filter((x) => x.kind === 'audioinput' && x.deviceId !== 'default' && x.deviceId !== 'communications')))
       .catch(() => {});
-    void api.tts
-      .voices()
-      .then(setVoices)
-      .catch(() => {});
   }, []);
   return (
     <div className="voice-models">
       <div className="srow">
         <div className="srow-text">
-          <div className="srow-label">Microphone</div>
+          <div className="srow-label">Microphone for voice typing</div>
         </div>
         <div className="srow-ctl">
           <select className="select" value={mic} onChange={(e) => useSettings.getState().set({ 'voice.mic': e.target.value })}>
@@ -43,24 +36,6 @@ export function VoiceSettingsExtras() {
           </select>
         </div>
       </div>
-      {speaks && voices.length > 0 && (
-        <div className="srow">
-          <div className="srow-text">
-            <div className="srow-label">Kea’s voice</div>
-            <div className="srow-help">The voices installed in Windows. More can be added in Windows Settings → Time & language → Speech.</div>
-          </div>
-          <div className="srow-ctl">
-            <select className="select" value={speaker} onChange={(e) => useSettings.getState().set({ 'voice.speakVoice': e.target.value })} data-testid="voice-speaker">
-              <option value="">Windows default</option>
-              {voices.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      )}
       <div className="sgroup-title" style={{ marginTop: 14 }}>
         Speech models
       </div>

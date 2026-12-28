@@ -981,7 +981,7 @@ textarea.input {
 .tb-more {
   flex-shrink: 0;
 }
-/* ---------- Voice: the one-time download card and Settings (the button is in shell.css) ---------- */
+/* ---------- Voice: the one card (a question during a call, voice typing's download) and Settings (the button is in shell.css) ---------- */
 .voice-panel {
   position: fixed;
   top: 54px;
@@ -990,13 +990,19 @@ textarea.input {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  min-width: 360px;
+  min-width: min(360px, calc(100vw - 32px));
   max-width: min(560px, calc(100vw - 32px));
   padding: 12px 10px 12px 14px;
   border-radius: var(--radius-lg);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
+}
+.call-ask-text {
+  white-space: pre-line;
+  max-height: 9em;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .voice-row {
   display: flex;

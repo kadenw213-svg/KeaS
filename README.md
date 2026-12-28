@@ -30,7 +30,7 @@ Kea opens and saves Word, Excel, PowerPoint, OpenDocument and PDF files directly
 Sheets and Slides from your Drive. The document editor handles tracked changes, comments, citations and equations.
 The spreadsheet has a formula engine with 140+ functions, plus charts. The PDF editor can change existing text,
 fill in and sign forms, redact, and make scanned pages searchable with OCR. There are editors for photos, video and
-code too. Voice runs Whisper on your own machine: talk to Kea from any of its windows, or have it type what you say. The chat beside a file edits that file with the editor's
+code too. Call Claude from any of Kea's windows: you talk, it talks back and does the work in Kea (on your Claude plan). Voice typing runs Whisper on your own machine. The chat beside a file edits that file with the editor's
 own tools, each change one Ctrl+Z.
 
 ## Calendar, notes and workspaces

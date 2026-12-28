@@ -360,6 +360,9 @@ pageSite.then((site) => {
     KEA_HUB_URL: 'http://127.0.0.1:9',
     // (Nothing is said out loud: what Kea would read is written to spoken.jsonl beside the screenshots.)
     KEA_TTS_LOG: path.join(out, 'spoken.jsonl'),
+    // (A call with Claude runs on a stand-in that draws the call's screens: no microphone, no AI.)
+    KEA_CALL_CLAUDE: JSON.stringify([process.execPath, path.join(REPO, 'test', 'voice', 'fakeCall.cjs')]),
+    FAKE_CALL_STEP_MS: '1200',
     KEA_SESSIONS_CLAUDE: fake(),
     KEA_SESSIONS_CODEX: fake('--as-codex'),
     // (Stand-ins for the command-line engines: the walk's background job runs on one, and --chat-edit's message. No AI.)

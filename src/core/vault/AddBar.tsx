@@ -28,7 +28,7 @@ import { ask } from '../../lib/assistant';
 import { FileIcon } from '../../components/FileIcon';
 import { openHistory } from '../../components/settings/VersionHistory';
 import { openUpdates } from '../../components/Updates';
-import { toggleVoice } from '../voice';
+import { toggleCall } from '../voice';
 import { TEMPLATES } from '../../editors/doc/templates';
 import { openTemplate } from '../../components/home/Templates';
 import { openSettings, SECTIONS, setting, useSettings } from '../settings';
@@ -104,7 +104,7 @@ function findItems(q: string, f: Found, close: () => void, max = 60): Item[] {
     ...TEMPLATES.map((t) => ({ id: 'tpl-' + t.id, group: 'New', label: `New from template: ${t.name}`, hint: t.group, icon: <LayoutTemplate size={16} />, run: act(() => openTemplate(t)) })),
     { id: 'open', group: 'Files', label: 'Open a file…', hint: 'Ctrl+O', icon: <FolderOpen size={16} />, run: act(() => void openWithDialog()) },
     ...f.recent.map((r) => ({ id: 'rec-' + r.path, group: 'Recent files', label: r.name, hint: timeAgo(r.openedAt), icon: <FileIcon name={r.name} size={16} />, run: act(() => void openPaths([r.path])) })),
-    { id: 'voice', group: 'Tools', label: 'Voice: talk to Kea (on or off)', hint: 'Ctrl+Alt+V', icon: <Mic size={16} />, run: act(() => toggleVoice()) },
+    { id: 'voice', group: 'Tools', label: 'Call Claude (or hang up)', hint: 'Ctrl+Alt+V', icon: <Mic size={16} />, run: act(() => toggleCall()) },
     { id: 'updates', group: 'Tools', label: 'Check for updates', icon: <RefreshCw size={16} />, run: act(() => openUpdates()) },
     { id: 'feedback', group: 'Tools', label: 'Send feedback: report a bug or ask for a feature', icon: <Settings size={16} />, run: act(() => openSettings('feedback')) },
     { id: 'settings', group: 'Settings', label: 'Settings', hint: 'Ctrl+,', icon: <Settings size={16} />, run: act(() => openSettings()) },

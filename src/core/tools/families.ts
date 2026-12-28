@@ -12,6 +12,7 @@ import { listTabs, toolsFor, runToolHeadless, picture, hooksForTab, activeTabId,
 import { editorToolsOf } from '../../lib/fileTools';
 import { askChoice } from '../../lib/askPerson';
 import { askSentence } from './askWords';
+import { askInCall, isCall } from '../voice/call';
 import { openPaths } from '../../lib/open';
 import { allowOpen } from '../../lib/aiGate';
 import { jobStatus, cancelJob } from '../../lib/jobs';
@@ -152,6 +153,8 @@ async function run(scope: ToolScope, tools: WindowTool[], name: string, input: a
  * step's hidden chat, a chat that was closed), or they never answered.
  */
 async function askInChat(q: { chat: string; effect: string; what: string; where?: string }): Promise<boolean | null> {
+  // (A voice call has no chat: its question shows beside the call. core/voice/call.ts.)
+  if (isCall(q.chat)) return askInCall(askSentence(q));
   if (!q.chat || /^(pipeline|grade):/.test(q.chat) || !useTabs.getState().tabs.some((t) => t.id === q.chat)) return null;
   const answer = await askChoice(q.chat, askSentence(q), ['Allow', 'Don’t']);
   return answer === '' ? null : answer === 'Allow';
@@ -162,7 +165,8 @@ let started = false;
 export function startTools() {
   if (started) return;
   started = true;
-  provide('chat', (s) => (kindOf(s) === 'chat' ? toolsFor(editorRegistry.get(s.tab!)?.ai, s.tab, { only: !!s.only }) : []));
+  // (A voice call asks out loud: a question card would sit in a chat nobody is looking at.)
+  provide('chat', (s) => (kindOf(s) === 'chat' ? toolsFor(editorRegistry.get(s.tab!)?.ai, s.tab, { only: !!s.only }).filter((t) => !s.call || t.name !== 'ask_person') : []));
   provide('file', async (s) => (kindOf(s) === 'file' ? (await editorToolsOf(s.file!)).tools : []));
   // (Not ask_person: an outside app's questions belong in its own app, not in a Kea chat.)
   provide('outside', (s) => (kindOf(s) === 'outside' ? [...outsideTools(), ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId(), { outside: true })] : []));

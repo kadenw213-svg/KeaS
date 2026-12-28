@@ -1,157 +1,82 @@
-// Voice everywhere (docs/contracts/stage19.md): one switch and one key.
-// - Voice on (the button in the header and in every window Kea opens, or Ctrl+Alt+V): Kea listens until it is turned
-//   off, and what is said goes to the chat (or is typed where the cursor is, when voice is set to type).
-// - Hold to talk (Ctrl+Space unless changed): what is said while the key is down goes to the chat when it comes up,
-//   whether voice is on or not.
-// The keys and the other windows' buttons come through window.api.voice (electron/core/voice).
+// Voice (docs/contracts/stage19.md): two separate things on one microphone button.
+// - A call with Claude (call.ts): the button in the header and in every window Kea opens, or Ctrl+Alt+V. The person
+//   talks, Claude talks back and works with Kea's tools. It is Claude Code's own voice call; no chat opens.
+// - Voice typing (a document's menu): Kea types what is said where the cursor is, with a speech model on this PC
+//   (engine.ts, typing.ts). It works on any AI and needs no call.
 import { api } from '../../lib/api';
 import { toast } from '../../store';
 import { setting } from '../settings';
-import { closeMic, hearAudio, hearText, holdEnd, holdStart, isHolding, isStandIn, onHeard, onIdle, openMic, setStandIn, setVad } from './engine';
+import { closeMic, hearAudio, hearText, isStandIn, onHeard, onIdle, openMic, setStandIn } from './engine';
+import { initCall, onBeforeCall, toggleCall } from './call';
 import { useVoice, voice } from './store';
-import { onStopListening, quiet, sayToKea, watchJobs } from './talk';
-import { isHoldKey } from './text';
 import { typeHeard, watchCursor } from './typing';
 
 export { useVoice } from './store';
 export { refreshVoiceModels } from './engine';
+export { answerAsk, hangUp, muteCall, startCall, toggleCall } from './call';
 
-/** Voice needs the person in this window (the one-time download, the microphone's permission): bring it forward. */
-const needsPerson = (away?: boolean) => {
-  if (away || !document.hasFocus()) void api.voice?.front();
-};
-
-/** Turn voice on. `mode`: talk to Kea, or type where the cursor is (left out: what Settings → Voice says). */
-export async function turnOn(o: { mode?: 'talk' | 'type'; away?: boolean } = {}) {
-  const mode = o.mode || (setting('voice.to') === 'type' ? 'type' : 'talk');
-  voice().set({ mode });
-  if ((await openMic()) !== 'ok') return needsPerson(o.away);
-  setVad(true);
-  watchCursor(mode === 'type');
+/** Start voice typing: Kea types what is said where the cursor is, until it is turned off. */
+export async function startTyping() {
+  if (voice().call.status !== 'off' || voice().calling) return void toast('Hang up the call first: voice typing would type what you say to Claude.');
+  if ((await openMic()) !== 'ok') return;
+  watchCursor(true);
   voice().set({ on: true });
 }
-
-export function turnOff() {
-  setVad(false);
+export function stopTyping() {
   watchCursor(false);
-  quiet();
-  if (!isHolding()) closeMic();
+  closeMic();
   const s = voice();
   s.set({ on: false, ...(s.status === 'setup' || s.status === 'error' ? { status: 'off', error: '' } : {}) });
 }
-
-/** The button and Ctrl+Alt+V. `away`: pressed in another of Kea's windows. */
-export function toggleVoice(o: { away?: boolean } = {}) {
-  const s = voice();
-  if (s.status === 'loading') return;
-  // (The download card is showing: the button puts it away again.)
-  if (s.on || s.status === 'setup') return turnOff();
-  void turnOn(o);
-}
-
-/** Voice typing (a document's menu): Kea types what is said where the cursor is, until it is turned off. */
+/** Voice typing on or off (a document's menu; the header's button turns it off). */
 export function toggleTyping() {
   const s = voice();
-  if (s.on && s.mode === 'type') return turnOff();
-  if (!s.on) return void turnOn({ mode: 'type' });
-  s.set({ mode: 'type' });
-  watchCursor(true);
-}
-
-let wantHold = false;
-/** The hold-to-talk key went down or came up. `cancel`: it turned out to be part of a shortcut. */
-export async function hold(down: boolean, cancel = false) {
-  if (down) {
-    if (wantHold) return;
-    wantHold = true;
-    quiet();
-    voice().set({ holding: true });
-    const r = await openMic();
-    if (r !== 'ok') {
-      wantHold = false;
-      voice().set({ holding: false });
-      return needsPerson();
-    }
-    // (Let go before the microphone was open: nothing was heard.)
-    if (!wantHold) return void (!voice().on && closeMic());
-    holdStart();
-    return;
-  }
-  if (!wantHold) return;
-  wantHold = false;
-  voice().set({ holding: false });
-  holdEnd(cancel);
-  // (Voice is off: the microphone was only open while the key was down. What was said is still being turned into text.)
-  if (!voice().on) closeMic();
+  if (s.status === 'loading') return;
+  // (The download card is showing: asking again puts it away.)
+  if (s.on || s.status === 'setup' || s.status === 'error') return stopTyping();
+  void startTyping();
 }
 
 let started = false;
-/** Once, when the window starts: listen for the keys and the other windows' buttons, and say what voice is doing. */
+/** Once, when the window starts: the call's key and buttons, and what voice typing hears. */
 export function initVoice() {
   if (started) return;
   started = true;
   onHeard((h) => {
-    const s = voice();
-    if (!h.held && s.mode === 'type') {
-      if (typeHeard(h.text, h.seconds) === 'stop') turnOff();
-      return;
-    }
-    void sayToKea(h.text, h.seconds, h.held);
+    if (typeHeard(h.text, h.seconds) === 'stop') stopTyping();
   });
   onIdle(() => {
-    turnOff();
-    toast('Voice turned itself off after a long silence.');
+    stopTyping();
+    toast('Voice typing turned itself off after a long silence.');
   });
-  onStopListening(turnOff);
-  watchJobs();
-  // What the other windows' buttons show.
-  let sent = '';
-  const tell = (s = voice()) => {
-    const shown = { on: s.on, status: s.status, mode: s.mode, holding: s.holding };
-    const key = JSON.stringify(shown);
-    if (key === sent) return;
-    sent = key;
-    void api.voice?.state(shown).catch(() => {});
-  };
-  useVoice.subscribe(tell);
-  // (The main process leaves the held key to the page, or its key-up would never come: here it is kept from Kea's own
-  // editors and boxes, so holding it types nothing and starts nothing.)
-  const mine = (e: KeyboardEvent) => {
-    if (!isHoldKey(setting('voice.hotkey'), e) || (e.type === 'keyup' && !wantHold)) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  };
-  window.addEventListener('keydown', mine, true);
-  window.addEventListener('keyup', mine, true);
-  api.voice?.onCmd((cmd) => (cmd.type === 'toggle' ? toggleVoice({ away: cmd.away }) : void hold(cmd.down, cmd.cancel)));
-  void api.voice
-    ?.hello()
-    .then(() => ((sent = ''), tell()))
-    .catch(() => {});
-  // The one-time download of the speech model: voice starts as soon as it is there.
+  // (A call uses the microphone itself: voice typing would type what is said to Claude.)
+  onBeforeCall(() => {
+    if (voice().on || voice().status === 'setup' || voice().status === 'error') stopTyping();
+  });
+  initCall();
+  // The one-time download of the speech model: voice typing starts as soon as it is there.
   api.speech?.onDownload?.((m) => {
     const s = voice();
     s.set({ models: s.models.map((y) => (y.id === m.id ? m : y)) });
     if (m.installed && !m.download && m.id === String(setting('voice.model') || 'base') && s.status === 'setup') {
       s.set({ status: 'off' });
-      void turnOn();
+      void startTyping();
     }
   });
 }
 
 /**
- * For tests and the walk: a stand-in for the microphone and the speech model. `standIn(true)`: turning voice on
- * opens no microphone and loads no model. `say(text)`: this was said (`held`: with the key down). `hear(audio)`: real
- * audio through the real speech model.
+ * For tests and the walk. Voice typing: `standIn(true)` makes turning it on open no microphone and load no model;
+ * `say(text)`: this was said; `hear(audio)`: real audio through the real speech model. `call()`: the header's button
+ * (the call itself has its own stand-in: KEA_CALL_CLAUDE, electron/core/voice/index.cjs).
  */
 (window as any).__keaVoice = {
   standIn: (on = true) => setStandIn(on),
   isStandIn,
-  say: (text: string, o: { held?: boolean; seconds?: number } = {}) => hearText(text, !!o.held, o.seconds ?? 4),
-  hear: (audio: Float32Array, held = false) => hearAudio(audio, held),
-  type: (text: string, seconds = 5) => typeHeard(text, seconds),
-  toggle: toggleVoice,
-  hold,
+  say: (text: string, o: { seconds?: number } = {}) => hearText(text, o.seconds ?? 4),
+  hear: (audio: Float32Array) => hearAudio(audio),
+  typing: toggleTyping,
+  call: (o: { standIn?: boolean } = {}) => toggleCall(o),
   state: () => {
     const { set: _set, models: _models, ...s } = voice();
     return s;

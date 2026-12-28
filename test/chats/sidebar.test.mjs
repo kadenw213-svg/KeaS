@@ -282,24 +282,3 @@ test('the plan command line branches off only when asked', () => {
   assert.ok(!plan.planArgs({ system: 's', resume: S }, '{}').includes('--fork-session'));
   assert.ok(!plan.planArgs({ system: 's', fork: true }, '{}').includes('--fork-session'), 'nothing to branch from');
 });
-
-test('a spoken message (Stage 19): the AI is told it was heard and that its answer is read aloud; the chat shows only what was said', async () => {
-  const t = open(doc('Speech.txt'));
-  await M.ask(t, 'Make the title bigger', { via: 'plan', spoken: true });
-  const text = textOf(lastSent());
-  assert.match(text, /\[Said out loud: [^\]]*misheard[^\]]*Kea reads your answer aloud: answer in one to three short plain sentences[^\]]*\]/);
-  assert.ok(text.endsWith('\n\nMake the title bigger'), 'the person’s words come last, as typed ones do');
-  const said = M.chatOf(t).items.filter((i) => i.kind === 'user');
-  assert.deepEqual(said.map((i) => i.text), ['Make the title bigger']);
-  assert.equal(said[0].feature, 'voice:chat:document', 'its usage is recorded under voice, by editor');
-  // (Settings → Voice → "Kea answers out loud" off: still marked as heard, but not told it is read aloud.)
-  M.useSettings.setState((s) => ({ values: { ...s.values, 'voice.speak': false } }));
-  await M.ask(t, 'And centre it', { via: 'plan', spoken: true });
-  assert.match(textOf(lastSent()), /\[Said out loud:/);
-  assert.ok(!/reads your answer aloud/.test(textOf(lastSent())));
-  M.useSettings.setState((s) => ({ values: { ...s.values, 'voice.speak': true } }));
-  // (A typed message carries none of it.)
-  await M.ask(t, 'Now make it blue', { via: 'plan' });
-  assert.ok(!/Said out loud/.test(textOf(lastSent())));
-  assert.equal(M.chatOf(t).items.filter((i) => i.kind === 'user').at(-1).feature, 'sidebar:chat:document');
-});
