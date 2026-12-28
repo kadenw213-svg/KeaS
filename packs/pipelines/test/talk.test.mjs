@@ -223,18 +223,20 @@ for (const v of [
       });
       assert.deepEqual([run.state, run.triggerTitle, run.chat], ['done', 'Every minute', '']);
       assert.match(run.items, /scheduledFor/);
-      const byItself = jobs.list({ all: true }).filter((j) => j.feature === 'pipeline:step' && j.title.startsWith(v.pipeline) && j.priority === 'low');
+      const byItself = jobs.list({ all: true }).filter((j) => j.feature === 'pipeline:step' && j.priority === 'low' && String(j.ref || '').includes(`|${run.id}|`));
+      // (This run's own steps: on a slow PC the every-minute schedule may already have started the next run.)
       assert.equal(byItself.length, 2);
       await until('the trigger service to hear of it', () => triggers.status(p.file).triggers[p.triggers[0].id].lastFired);
       assert.equal(triggers._test.inflight().size, 0);
       assert.ok(handlers['pipelines:triggers:log'](page, 20).some((l) => l.what === 'done' && l.name === v.pipeline));
-      assert.equal((await ok('get', { dir: dirOf() })).runs, 2);
+      const runs = (await ok('get', { dir: dirOf() })).runs;
+      assert.ok(runs >= 2, 'the scheduled run is counted');
       // Turned off, nothing more starts.
       await ok('setOn', { dir: dirOf(), on: false });
       triggers._test.state(pk, p.triggers[0].id).lastSlot = new Date(Date.now() - 2 * 60_000).toISOString();
       await triggers.tick();
       await new Promise((r) => setTimeout(r, 300));
-      assert.equal((await ok('get', { dir: dirOf() })).runs, 2);
+      assert.equal((await ok('get', { dir: dirOf() })).runs, runs);
     });
   });
 }
