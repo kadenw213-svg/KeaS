@@ -85,7 +85,7 @@ chat's own scope only (`tab`, without `only`); the pages Kea shows (`browser_rea
   - Both are also in the full list (first): they are how a chat reaches a tool outside its own scope (another open
     file's editor, a project). They replace `editor_tools`/`use_editor` and `project_tool`.
 
-Pinned today: `find_tools`, `use_tool`, `ask_person`, `connect_service`, `list_project_files`, `read_project_file`,
+Pinned today: `find_tools`, `use_tool`, `go_to` ("take me to": `docs/contracts/stage18.md`), `ask_person`, `connect_service`, `list_project_files`, `read_project_file`,
 and the current editor's read tool (`read_document`) and its batch tool (`apply_edits`: the editor's own in a
 spreadsheet, document or presentation, the shared one elsewhere). (`pinned: true` on the tool, or its name in
 `PINNED` in `src/lib/editorTools.ts`.)
