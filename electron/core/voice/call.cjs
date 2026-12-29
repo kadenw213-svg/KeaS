@@ -105,6 +105,22 @@ function close(term) {
     if (term._agent && typeof term._agent._getConsoleProcessList === 'function') term._agent._getConsoleProcessList = () => Promise.resolve([]);
     term.kill();
   } catch {}
+  // (Hung up the moment it started, Windows' console can miss the kill: what is still running a moment later is
+  // closed by its id, with whatever it started.)
+  const pid = term && term.pid;
+  if (!(pid > 0)) return;
+  const t = setTimeout(() => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    try {
+      if (process.platform === 'win32') require('child_process').execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+      else process.kill(pid, 'SIGKILL');
+    } catch {}
+  }, 1500);
+  t.unref?.();
 }
 
 /**

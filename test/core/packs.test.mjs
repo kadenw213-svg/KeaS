@@ -120,6 +120,41 @@ test('the loader: on by default, everything a pack registered is taken back when
   assert.deepEqual(await handlers.get('garden:beds')(), ['roses']);
   loader.unload('garden');
 });
+test('the loader: a pack that listens to its jobs loads before the core’s jobs are up, and hears them once they are', async () => {
+  const dir = gardenPacks();
+  write(
+    path.join(dir, 'garden', 'main', 'pack.cjs'),
+    `const heard = [];
+module.exports = {
+  heard,
+  activate(ctx) {
+    ctx.jobs.on((ev) => heard.push(ev.type));
+    if (ctx.jobs.get('nope') !== null) throw new Error('get before the jobs are up');
+    if (ctx.jobs.list().length !== 0) throw new Error('list before the jobs are up');
+  }
+};`
+  );
+  const profile = tmp('profile');
+  const said = [];
+  const settings = { get: (k, d) => d, set: () => {}, all: () => ({}) };
+  const ipcMain = { handle: () => {}, removeHandler: () => {}, on: () => {}, removeListener: () => {} };
+  let J = null;
+  const fns = [];
+  const loader = createLoader({ dir: () => dir, resources: () => dir, profile: () => profile, version: () => '0.201.0', settings, ipcMain: () => ipcMain, tools: () => ({ add: () => () => {} }), jobs: () => J, getWindow: () => null, log: (...p) => said.push(p.join(' ')) });
+  loader.startAll();
+  assert.equal(loader.loaded('garden'), true, said.join('\n'));
+  // (Kea's own order at start: the packs, then the core's jobs.)
+  J = { on: (fn) => (fns.push(fn), () => fns.splice(fns.indexOf(fn), 1)), get: () => null, list: () => [] };
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(fns.length, 1, 'it listens once the jobs are up');
+  fns[0]({ type: 'done', job: { pack: 'garden' } });
+  fns[0]({ type: 'done', job: { pack: 'other' } });
+  const pack = require(path.join(dir, 'garden', 'main', 'pack.cjs'));
+  assert.deepEqual(pack.heard, ['done'], 'only its own jobs');
+  loader.unload('garden');
+  assert.equal(fns.length, 0, 'turned off: it stops listening');
+});
+
 test('the loader: a pack that needs a newer Kea, or whose entry throws, is left out and Kea starts without it', () => {
   const dir = gardenPacks({ needsCore: '>=9.0.0' });
   const a = loaderOn(dir);

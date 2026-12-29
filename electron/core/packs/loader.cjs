@@ -211,7 +211,7 @@ function createLoader(deps) {
         },
         /** One of this pack's jobs as it stands (null when it isn't this pack's). */
         get(jobId) {
-          const j = coreJobs().get(String(jobId || ''));
+          const j = coreJobs()?.get(String(jobId || ''));
           return j && j.pack === id ? j : null;
         },
         /** Something for one of this pack's jobs: a change of mind, or the go-ahead after its budget (core/jobs send). */
@@ -223,12 +223,30 @@ function createLoader(deps) {
         on(fn) {
           const l = mine();
           if (!l) return () => {};
-          const off = coreJobs().on((ev) => ev?.job?.pack === id && fn(ev));
-          l.undo.push(off);
-          return off;
+          // (Packs start before the core's jobs do, at Kea's start: the pack then hears its jobs once they are up.)
+          let off = null;
+          let stopped = false;
+          const listen = () => {
+            const J = coreJobs();
+            if (!J) return false;
+            if (!stopped) off = J.on((ev) => ev?.job?.pack === id && fn(ev));
+            return true;
+          };
+          let wait = null;
+          if (!listen()) {
+            wait = setInterval(() => listen() && (clearInterval(wait), (wait = null)), 200);
+            wait.unref?.();
+          }
+          const stop = () => {
+            stopped = true;
+            if (wait) clearInterval(wait);
+            off?.();
+          };
+          l.undo.push(stop);
+          return stop;
         },
         /** This pack's background AI jobs, the ended ones too. */
-        list: () => coreJobs().list({ pack: id, all: true }),
+        list: () => coreJobs()?.list({ pack: id, all: true }) || [],
         stop: (jobId) => (coreJobs().list({ pack: id, all: true }).some((j) => j.id === jobId) ? coreJobs().stop(jobId) : '')
       },
       dates: {
