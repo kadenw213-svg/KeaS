@@ -49,7 +49,7 @@ const stubs = {
   'src/lib/fileTools': `export const fileTools = () => [];`,
   'src/lib/activity': `export const noteTool = () => {};`,
   'src/lib/open': `export const openPaths = async () => {};`,
-  'src/core/goto/go': `export const goTool = () => ({ name: 'take_me_to', description: '', input_schema: { type: 'object', properties: {} }, run: () => '' }); export const goFromChat = async () => false; export const noteSaid = () => {};`,
+  'src/core/goto/go': `export const goFromChat = async () => false;`,
   'src/lib/aiGate': `export const allowSite = async () => true;`,
   'src/lib/problemReports': `export const problemReportTools = () => [];`,
   'src/lib/projectLive': `export const businessTools = () => [];`,

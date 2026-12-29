@@ -64,15 +64,16 @@ once, for at most 1.2 seconds. The list is built once shortly after Kea starts.
 |---|---|
 | `places` | the core's places, Settings, each loaded pack's places, Pipelines |
 | `workspaces` | every workspace |
-| `chats` | saved chats by title |
+| `chats` | saved chats by title; not a chat that was only someone asking to go somewhere (its title starts as a go-phrase and it has at most two turns): Kea names a chat after its first message, so "open my bank" would otherwise find the chat called that |
 | `recent`, `files` | recent files; file names in the workspaces and in Desktop, Documents and Downloads (`KEA_SEARCH_ROOTS` in a development copy). Names only, the kinds Kea opens, no hidden or program folders, at most 6,000 files, 5 folders down and 2.5 seconds |
 | `dates` | the dates feed from 30 days back to 120 ahead: School's work and exams, Work's shifts, the person's events |
 | `notes` | notes in every project, and links written in notes (Personal's saved links are lines of a note) |
 | `sites` | site and app memory (each saved address by its title; the site by its name and what Kea wrote about it), and sites a sign-in is saved for, by address only |
+| `offered` | websites a pack offers by what people call them (`ctx.provide('goto.places', () => [{ title, names?, also?, hint?, url }])`): School's class site is "School: Class site", "College site", "Student portal", its platform's name |
 | from the window (`extra`) | files open in tabs, each Settings page |
 
-A new kind of thing to go to is a new source here (and, when the window has to open it a new way, a new `go`). Packs
-add nothing of their own: what a pack has reaches the list through the dates feed, its places and the vault.
+A new kind of thing to go to is a new source here (and, when the window has to open it a new way, a new `go`). What a
+pack has reaches the list through the dates feed, its places, the vault and `goto.places`.
 
 Not in the list: programs on the PC (app memory's `path`). Kea doesn't start a program from a remembered path.
 
@@ -104,11 +105,29 @@ the naming words: being the right kind of thing is not enough.
   is not `work` and resolves `sure` (by itself, or by the AI's one pick) opens the place at once and adds one line,
   "Opened …". No engine run. Anything else goes to the chat's AI as before. Settings → AI → Advanced: "In a chat,
   'take me to …' goes straight there" (`goto.chat`).
-- **The chat AI's tool** `take_me_to({ to, choose? })` (`effect: 'read'`, offered to chats with a person in them):
-  one thing fits → it opens it; several → it answers with the list and opens nothing, and the AI calls again with
-  `choose` or asks the person. The chat AI is the pick, so the tool never makes the small call. When the person's
-  own message this turn was not a go-phrase (the request may come from a page or an email the AI read), a file
-  outside the chat's folder or a website is confirmed first, as for every file or site the AI opens (`aiGate.ts`).
+- **The AI's tool** `go_to({ what, choose?, url? })` (`electron/core/goto/tool.cjs`; `effect: 'read'`, pinned, in the
+  main process, so every engine has it in a chat and in a voice call, with a file in front or not; never in a
+  pipeline's step, a background job or an app outside Kea). The person describes where they want to be and never
+  gives an address:
+  - one thing fits → it opens. A place, file, chat, note, dated item or Settings page opens in Kea's window (the
+    main process asks the window: `windowCandidates()` for what only it knows, `openTarget` to open) and the window
+    comes forward. A website opens where the AI can go on working in it: a class site in its own signed-in window
+    (the pack's `goto.show`), anything else in a tab of Kea's browser brought up for the person
+    (`keaBrowser.open` + `show`; a tab already on that address comes forward as it is). The answer names the tab and
+    says when a sign-in page shows and whether Kea has the sign-in saved (`browser_sign_in`). With "Open pages in my
+    own browser" on (`browser.outside`), the site opens there.
+  - the chat that is asking is never the answer (`skip`: a new chat is named after the request itself).
+  - several fit → the list, nothing opens; the AI calls again with `choose` or asks which, by name. One close thing
+    that may not be it is listed the same way. The AI is the pick, so the tool never makes the small call.
+  - nothing fits → the AI is told to work the site out (a service's own address, what it knows about the person) and
+    call again with `url`; it never asks the person for an address. An address the AI wrote opens in Kea's browser,
+    as `browser_open` would; it loads in a pack's signed-in window only when the person themselves asked to go
+    somewhere.
+  - In a run that has read text from outside (a voice call counts from its start), a file opens unasked only when
+    the person's own last few messages, typed or said, ask to go somewhere (`resolve.cjs asksToGo`, anywhere in the
+    sentence); otherwise the gate asks, in the chat or beside the call.
+  The bar and `goFromChat` still open a website the way `openLink` does (a class site signed in, anything else in the
+  person's browser).
 
 ## 7. Timing
 

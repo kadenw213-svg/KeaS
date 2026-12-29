@@ -1,5 +1,6 @@
-// "Take me to …" in the window (src/core/goto/go.ts): opening what was found, a chat message that only asks to go
-// somewhere, and the chat AI's tool. The main process's list is a stand-in here; test/goto/goto.test.mjs tests it.
+// "Take me to …" in the window (src/core/goto/go.ts): opening what was found, and a chat message that only asks to go
+// somewhere. The main process's list is a stand-in here; test/goto/goto.test.mjs tests it, and tool.test.mjs the
+// AI's tool (go_to).
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundleWith, src } from '../stubBundle.mjs';
@@ -14,7 +15,6 @@ const M = await bundleWith(
     'src/store': `export const useTabs = { getState: () => ({ tabs: ${W}.tabs, setActive: (id) => ${W}.did.push(['tab', id]) }) };`,
     'src/lib/open': `export const openPaths = async (p) => void ${W}.did.push(['file', p[0]]);`,
     'src/lib/openLink': `export const openLink = async (u) => void ${W}.did.push(['url', u]);`,
-    'src/lib/aiGate': `export const allowOpen = async (p) => (${W}.did.push(['ask-file', p]), ${W}.allow); export const allowSite = async (u) => (${W}.did.push(['ask-site', u]), ${W}.allow);`,
     'src/lib/util': 'let n = 0; export const uid = () => `u${++n}`;',
     'src/core/settings': `export const openSettings = (s) => void ${W}.did.push(['settings', s]); export const SECTIONS = [{ id: 'voice', label: 'Voice' }]; export const setting = (k) => ${W}.settings[k];`,
     'src/core/chat/store': `export const NOT_A_FILE = new Set(['chat', 'files']); export const patchChat = (id, f) => { const c = (${W}.chats[id] ||= { items: [] }); Object.assign(c, typeof f === 'function' ? f(c) : f); };`,
@@ -99,37 +99,6 @@ test('more than one thing fits in a chat: the one small pick, and when that does
   assert.deepEqual([world.did, world.chats.home], [[], undefined]);
 });
 
-test('take_me_to, the chat AI’s tool: goes when one thing fits, lists when several do, and takes the choice', async () => {
-  const tool = M.goTool('home');
-  assert.deepEqual([tool.name, tool.effect, tool.input_schema.required], ['take_me_to', 'read', ['to']]);
-  M.noteSaid('home', 'can you bring up the budget');
-  world.answers.push(answer({ sure: false, pick: budget, list: [budget, notes] }));
-  const listed = await tool.run({ to: 'the budget' });
-  assert.match(listed, /More than one thing fits, so nothing was opened/);
-  assert.match(listed, /- file:a: Budget 2027\.xlsx \(file\)\n- file:b: Budget notes\.docx \(file\)/);
-  assert.deepEqual(world.did, []);
-  assert.equal(world.asked[0].ai, false, 'the chat AI is the pick: no second AI is asked');
-  world.answers.push(answer({ pick: notes, list: [budget, notes] }));
-  assert.match(await tool.run({ to: 'the budget', choose: 'file:b' }), /^Opened Budget notes\.docx \(file\)/);
-  assert.equal(world.asked[1].choose, 'file:b');
-  assert.deepEqual(world.did, [['file', 'C:\\pool\\Budget notes.docx']], 'their own words asked for it: nothing to confirm');
-  world.answers.push(answer({ how: 'none', sure: false }));
-  assert.match(await tool.run({ to: 'the moon' }), /Nothing Kea can open matches/);
-});
-
-test('take_me_to when the person didn’t ask to go anywhere: a file outside the chat or a website is confirmed first', async () => {
-  const tool = M.goTool('home');
-  // (What a page or an email says is not the person asking: the same care as every file or site the AI opens.)
-  M.noteSaid('home', 'summarize this page for me');
-  world.allow = false;
-  world.answers.push(answer({ pick: budget, list: [budget] }));
-  assert.match(await tool.run({ to: 'budget' }), /didn’t allow opening that file/);
-  world.answers.push(answer({ pick: cand('site:x', 'site', 'Portal', { go: 'url', url: 'https://x.example/' }), list: [] }));
-  assert.match(await tool.run({ to: 'portal' }), /didn’t allow opening that site/);
-  assert.deepEqual(world.did, [['ask-file', 'C:\\pool\\Budget 2027.xlsx'], ['ask-site', 'https://x.example/']]);
-  // A place inside Kea needs no confirming.
-  world.did = [];
-  world.answers.push(answer({ pick: exam, list: [exam] }));
-  assert.match(await tool.run({ to: 'exam tonight' }), /^Opened Chapter 4 exam/);
-  assert.deepEqual(world.did, [['place', 'calendar', { item: 'ex1', day: '2027-01-13' }]]);
+test('what the main process’s go_to asks of the window: its own candidates', () => {
+  assert.deepEqual(M.windowCandidates().map((c) => c.id), ['tab:t1', 'setting:voice']);
 });

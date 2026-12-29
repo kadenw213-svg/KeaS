@@ -7,7 +7,8 @@
 // Code opens the microphone and speaks with its own voice; Kea only starts it, reads its screen (callScreen.cjs) and
 // presses its keys:
 //   - what the call is doing (connecting, listening, thinking, speaking) and whether the microphone is muted;
-//   - what was said, for the gate (a send the person asked for out loud runs) and for the project's chats afterwards.
+//   - what was said, for the gate (a send the person asked for out loud runs) and, afterwards, for the chat beside the
+//     file that was in front (no chat is made for a call).
 //     The words are taken from Claude Code's own record of the session when the call ends (each line whole); the
 //     screen's lines are used while the call runs, and when that record can't be found;
 //   - "Do you trust this folder?": answered yes (it is the folder of the person's own project in Kea);

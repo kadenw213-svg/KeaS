@@ -4,7 +4,8 @@ Two things on one microphone button:
 
 - **A call with Claude.** The person presses the button (or Ctrl+Alt+V) in any Kea window and talks; Claude talks back
   and works in Kea with what a chat has: the project's context, Kea's tools, Kea's browser, the person's connections.
-  No chat opens and nothing that is said is shown. It is Claude Code's own voice call, so it runs on the person's
+  A call is its own thing, not a chat: none opens, none is saved, and nothing that is said is shown. It is Claude
+  Code's own voice call, so it runs on the person's
   Claude plan and sounds like Claude.
 - **Voice typing.** From a document's menu: Kea types what is said where the cursor is, with a speech model on this
   PC. It works on any AI.
@@ -17,7 +18,7 @@ If the code and this file disagree, the code is right and this file gets fixed i
 |---|---|
 | The call: Claude Code in a hidden terminal, its state, its questions, hanging up | `electron/core/voice/call.cjs` |
 | Reading that terminal's screen (no Electron, no terminal) | `electron/core/voice/callScreen.cjs` |
-| Starting a call with a chat's command line, the key in every window, the button in the windows Kea opens, keeping what was said, `window.api.voice` | `electron/core/voice/index.cjs`, `electron/core/ipc/voice.preload.cjs`, types in `src/lib/api/voice.ts` |
+| Starting a call with a chat's command line, the key in every window, the button in the windows Kea opens, `window.api.voice` | `electron/core/voice/index.cjs`, `electron/core/ipc/voice.preload.cjs`, types in `src/lib/api/voice.ts` |
 | The call's command line (the chat's, opened with `/voice call`) | `planArgs(..., call = true)` in `electron/core/engine/claudeCodeEngine.cjs` |
 | The key (Ctrl+Alt+V), with no Electron | `electron/core/voice/hotkey.cjs` |
 | The button in the other windows: its page, words and place | `electron/core/voice/chip.cjs`, `chipPreload.cjs` |
@@ -73,8 +74,15 @@ start in 90 s; it ended unexpectedly. `notReady` and `explain` in `call.cjs`.
 `index.cjs start(spec)` builds the call the way the engine builds a chat's turn, with the same builders:
 
 - **Kea's tools:** `tools/server.cjs openRun({ scope: { tab, call: true }, chat })` and `--mcp-config`. `tab` is the
-  file or chat in front when the call started (its editor tools are the call's); `chat` is `call:<id>`, made for the
-  call. `scope.call` leaves `ask_person` out: a call asks out loud.
+  file or chat in front when the call started (its editor tools are the call's); `chat` is `call:<id>`, the call's
+  own name for the gate and the usage record (no chat is made under it). `scope.call` leaves `ask_person` out: a
+  call asks out loud.
+- **Going somewhere by description.** The person says where they want to be ("open my school site", "go to my
+  Instagram page", "show me my calendar") and never reads an address out. The call has `go_to`
+  (`electron/core/goto/tool.cjs`, `docs/contracts/stage18.md` section 6) like every chat, kept loaded, also when
+  nothing is in front: a place, file or chat opens in Kea's window (which comes forward), a website in a tab of
+  Kea's browser the person can see, where the AI goes on with the `browser_*` tools. When Kea's list has nothing,
+  the AI works the site out and gives `go_to` the address; it never asks the person for one.
 - **The command line:** `planArgs(run, mcp, connectors, chrome, true)`. With `call`, it starts with `/voice call` and
   has no `-p`, no stream-json and no `--permission-prompt-tool` (those are for a turn that isn't on a screen);
   Kea's instructions go in `--append-system-prompt` (Claude Code's own instructions run its call) and
@@ -84,8 +92,9 @@ start in 90 s; it ended unexpectedly. `notReady` and `explain` in `call.cjs`.
   (`claudeChrome.ARGS`, and `GATE`, which makes its tools ask).
 - **Kea's instructions:** `callSpec(tab, chat, project)` in `assistant.ts`: what a chat's message gets (the guide, the
   project's brief and notes, about me, the date, the page or file in front, the folder and connections paragraphs)
-  plus `CALL_NOTES`: it is a call, so say little and put anything long in a file; "open a tab", "open Instagram and
-  log in", "look at this" are Kea's browser; questions are asked out loud.
+  plus `CALL_NOTES`: it is a call, so say little and put anything long in a file; where they want to be is `go_to`
+  with their words, never a question about an address; "open a tab", "open Instagram and log in", "look at this"
+  are Kea's browser; questions are asked out loud.
 - **Only on Claude Code.** With another AI picked in Settings → AI, the button says "A call runs on your own Claude
   plan. Choose Claude Code in Settings → AI, then call again." and nothing starts.
 
@@ -127,17 +136,18 @@ start in 90 s; it ended unexpectedly. `notReady` and `explain` in `call.cjs`.
 - **The one card** (`VoiceNotice`): during a call, a purchase to approve or a question (section 4); otherwise voice
   typing's one-time download of the speech model, or why its microphone couldn't start.
 
-## 6. What was said is kept with the project
+## 6. A call makes no chat
 
-Nothing is shown during the call. When it ends, `index.cjs keep()`:
+Nothing is shown during the call, and nothing is saved as a chat when it ends: no "Call: …" entry in a project's
+chats, no tab, no transcript to open (the owner, 2026-12-28: "a separate tool … shouldn't make a chat at all").
 
-- reads what was said from Claude Code's own record of the session
-  (`<Claude Code's folder>/projects/<folder>/<session>.jsonl`, the `voice_call_talk` lines: every line whole), or,
-  when there is none, from the lines the screen showed;
-- saves it as a chat of the project the call was in (`core/chats`, titled `Call: <the first words>`): it is in the
-  project's list of chats, and opening it shows the conversation and carries on from it, as any chat does;
-- and, when a file or a chat was in front, gives it to that tab (`noteCall`): its next message carries what was said
-  on the call, so "do what we talked about" works there.
+When the call ends, what was said is read from Claude Code's own record of the session
+(`<Claude Code's folder>/projects/<folder>/<session>.jsonl`, the `voice_call_talk` lines: every line whole), or,
+when there is none, from the lines the screen showed. It is used for one thing: when a file or a chat was in front,
+the chat beside it is told with its next message (`noteCall`; the last 6,000 characters, once, held in the window's
+memory only). That chat shows nothing of it. It is there because the call works in the same file: the chat has to
+know the file may have changed and what was agreed, so "do what we talked about" works and it reads the file again
+before changing it. With nothing in front, what was said goes nowhere.
 
 Usage is recorded as `voice:call` (`usageTally`), with the tokens when Claude Code's record has them, else as one
 call with its length.
@@ -167,7 +177,8 @@ as its defaults, and Claude's own voice. The settings are voice typing's:
   them (the trust question, connecting, listening, a partial redraw to speaking, what was said, a permission prompt)
   and answers the keys. `test/voice/call.test.mjs` runs calls on it through a real hidden terminal: the states, what
   was said, Allow and Don't, mute, hanging up, nothing left running, the errors, and the whole of `index.cjs` (the
-  tool server, the command line the program really got, the gate, the kept chat).
+  tool server and what it offers the call over MCP (`go_to`), the command line the program really got, the gate, no
+  chat made).
 - `KEA_CALL_CLAUDE=<JSON command>` (a development copy only, never an installed Kea): the program a call runs in
   place of Claude Code. The walk sets it to the stand-in.
 - `window.__keaVoice`: `call({ standIn: true })` is the header's button without the "which AI" check (the main

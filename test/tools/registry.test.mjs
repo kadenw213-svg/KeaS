@@ -310,7 +310,9 @@ test('one list for a chat: the main families and the window’s, with find_tools
   assert.ok((await tools.list({ tab: 't1', search: true })).some((r) => r.id === 'web_search'));
   assert.equal(list.find((r) => r.id === 'browser_read').host, 'main');
   assert.equal(list.find((r) => r.id === 'replace_text').host, 'window');
-  assert.deepEqual((await tools.list({ tab: 't1' }, { mode: 'lean' })).map((r) => r.id), ['find_tools', 'use_tool']);
+  // (The lean list: the two that reach every other tool, and "take me to", which every chat keeps loaded.)
+  assert.deepEqual((await tools.list({ tab: 't1' }, { mode: 'lean' })).map((r) => r.id), ['find_tools', 'use_tool', 'go_to']);
+  assert.equal(list.find((r) => r.id === 'go_to').host, 'main');
   assert.deepEqual(await tools.list({ none: true }), []);
 });
 
@@ -419,7 +421,7 @@ test('the tool server lists and calls the same registry over MCP, for a run, a s
   assert.deepEqual(JSON.parse(read.content[0].text), { behavior: 'allow', updatedInput: { q: 'x' } });
   // The same chat for an engine without tool search: the lean list.
   const lean = (await rpc({ ...run, mode: 'lean', permission: null }, 'tools/list')).tools.map((t) => t.name);
-  assert.deepEqual(lean, ['find_tools', 'use_tool']);
+  assert.deepEqual(lean, ['find_tools', 'use_tool', 'go_to']);
   // A run with no Kea tools.
   assert.deepEqual((await rpc({ kind: 'run', scope: { none: true } }, 'tools/list')).tools, []);
   // A session's connections: only those, no permission tool.

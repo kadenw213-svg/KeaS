@@ -22,8 +22,8 @@ export interface CallLine {
 }
 /**
  * What a call starts with, built as a chat's message is (src/core/voice/call.ts): `chat` is the call's own id
- * ("call:<id>"), `tab` the file or chat in front (its editor's tools are the call's), `project` where what was said is
- * kept, `cwd` the folder it works in, `system` Kea's instructions and what is in front.
+ * ("call:<id>"), `tab` the file or chat in front (its editor's tools are the call's), `project` the project
+ * it is in (its memory is the call's), `cwd` the folder it works in, `system` Kea's instructions and what is in front.
  */
 export interface CallSpec {
   chat: string;
@@ -35,7 +35,7 @@ export interface CallSpec {
   effort?: string;
   web?: boolean | 'search';
 }
-export type CallEvent = { type: 'state'; state: CallState } | { type: 'ended'; chat: string; tab: string; error: string; said: CallLine[]; kept: string };
+export type CallEvent = { type: 'state'; state: CallState } | { type: 'ended'; chat: string; tab: string; error: string; said: CallLine[] };
 /** `call`: start a call (Ctrl+Alt+V, or the button in another of Kea's windows: `away`). */
 export type VoiceCmd = { type: 'call'; away?: boolean };
 

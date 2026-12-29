@@ -42,6 +42,23 @@ module.exports = {
     // (An update isn't installed in the middle of a scan.)
     ctx.provide('busy', () => !!require('./runner.cjs').status().running);
 
+    // ("Take me to my school site", typed or said to the AI: each class site is a place to go, and it opens in Kea's
+    // own window, signed in. electron/core/goto, docs/contracts/stage18.md.)
+    const eachSite = (fn) => {
+      const profiles = require('./profiles.cjs');
+      return profiles.ids().map((ws) => profiles.within(ws, () => fn(require('./browser.cjs'))));
+    };
+    ctx.provide('goto.places', () =>
+      eachSite((b) => b.schoolInfo())
+        .filter((s) => s.home)
+        .map((s) => ({ title: 'School: Class site', names: ['College site', 'University site', 'Course site', 'Student portal', ...(s.platform === 'd2l' ? ['D2L', 'Brightspace'] : s.platform === 'canvas' ? ['Canvas'] : [])], also: 'school class classes courses', hint: s.host, url: s.home }))
+    );
+    ctx.provide('goto.show', async (url) => {
+      const profiles = require('./profiles.cjs');
+      const ws = profiles.ids().find((x) => profiles.within(x, () => require('./browser.cjs').isClassSite(url)));
+      return ws ? !!(await profiles.within(ws, () => require('./browser.cjs').show(url))) : false;
+    });
+
     // The calendar's items, for every pack's dated items in one feed (contract section 6).
     ctx.dates.provide(async ({ from, to }) => {
       const items = (await share.calendarItems({ from, to })) || [];

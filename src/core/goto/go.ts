@@ -4,13 +4,13 @@
 //   openTarget(target)   opens what was found: a place, a file, a chat, a dated item on its day, a note, a saved site…
 //   takeMeTo(text)       both, for the bar's Enter.
 //   goFromChat(chat, text)  a chat message that only asks to go somewhere goes there at once, with no engine run.
-//   goTool(chat)         `take_me_to`, the chat AI's tool for everything the two above didn't settle.
+// The AI's own tool, go_to, runs in the main process (electron/core/goto/tool.cjs), so a voice call has it too: it
+// asks this window for `windowCandidates()` and opens what it found with `openTarget`.
 import { api } from '../../lib/api';
 import type { GoAnswer, GoCandidate, GoTarget } from '../../lib/api/goto';
-import { useTabs, type AssistantTool } from '../../store';
+import { useTabs } from '../../store';
 import { openPaths } from '../../lib/open';
 import { openLink } from '../../lib/openLink';
-import { allowOpen, allowSite } from '../../lib/aiGate';
 import { uid } from '../../lib/util';
 import { openSettings, SECTIONS, setting } from '../settings';
 import { NOT_A_FILE, patchChat } from '../chat/store';
@@ -24,7 +24,7 @@ const GO = /^(?:(?:hey |ok |okay )?kea[, ]+)?(?:please |can you |could you |let'
 export const looksLikeGo = (text: string) => GO.test(String(text || '').trim());
 
 /** What only the window knows: the files open in tabs, and each Settings page. */
-function windowCandidates(): GoCandidate[] {
+export function windowCandidates(): GoCandidate[] {
   const tabs = useTabs
     .getState()
     .tabs.filter((t) => !NOT_A_FILE.has(t.kind))
@@ -93,10 +93,6 @@ export async function takeMeTo(text: string, o: { ai?: boolean } = {}): Promise<
 }
 
 // ---------- In a chat ----------
-/** What the person typed in each chat this turn (assistant.ts tells us): their own words are their own request. */
-const said = new Map<string, string>();
-export const noteSaid = (chat: string, text: string) => void said.set(chat, text);
-
 /** The one place a message asks for, when going there is all it asks (by itself, or by the AI's one small pick). */
 async function onlyAPlace(text: string): Promise<GoCandidate | null> {
   if (setting('goto.chat') === false || !looksLikeGo(text) || text.length > 160) return null;
@@ -109,7 +105,7 @@ async function onlyAPlace(text: string): Promise<GoCandidate | null> {
 /**
  * A typed message that only asks to go somewhere ("take me to my exam due tonight"): Kea goes there at once and
  * says so in one line, and no engine runs. True: done. False: it is the chat AI's (it asks for more than a place,
- * nothing fits, or more than one thing fits and the small pick didn't settle it; the AI has `take_me_to`).
+ * nothing fits, or more than one thing fits and the small pick didn't settle it; the AI has `go_to`).
  */
 export async function goFromChat(chat: string, text: string): Promise<boolean> {
   const pick = await onlyAPlace(text);
@@ -119,32 +115,4 @@ export async function goFromChat(chat: string, text: string): Promise<boolean> {
   if (await openTarget(pick.target)) return true;
   patchChat(chat, (c) => ({ items: c.items.slice(0, -2) }));
   return false;
-}
-
-const line = (c: GoCandidate) => `- ${c.id}: ${c.title} (${c.label || c.type}${c.hint ? `, ${c.hint}` : ''})`;
-
-/** The chat AI's tool. It goes through the same list; the AI itself is the pick when more than one thing fits. */
-export function goTool(chat: string): AssistantTool {
-  return {
-    name: 'take_me_to',
-    title: 'Go to a place',
-    effect: 'read',
-    description:
-      'Take the person straight to something in Kea by what they call it: a file or document, a chat, a note, a class item or exam ("my exam due tonight"), a shift or event, a saved website ("where I enroll in classes"), a workspace, a Settings page or any place in Kea. Use it whenever they ask to be taken to, shown, or to open or bring up something that already exists. Pass their own words in `to`. When more than one thing fits it answers with a short list and opens nothing: call it again with `choose` set to the id of the one they mean, or ask them which.',
-    input_schema: { type: 'object', properties: { to: { type: 'string', description: 'What they asked for, in their words: "my exam due tonight", "the budget spreadsheet"' }, choose: { type: 'string', description: 'An id from the list this tool gave back' } }, required: ['to'] },
-    async run({ to, choose }: { to?: string; choose?: string }) {
-      const r = await findPlace(String(to || ''), { choose: choose ? String(choose) : undefined });
-      if (r.how === 'none' || !r.pick) return 'Nothing Kea can open matches that. Say so, or ask what they call it.';
-      if (!r.sure) return `More than one thing fits, so nothing was opened:\n${r.list.map(line).join('\n')}\nCall take_me_to again with the same \`to\` and \`choose\` set to the id of the one they mean. If you can’t tell, ask them.`;
-      // (Their own words asked to go somewhere: nothing to confirm. Asked for by anything else, a file outside the
-      // chat's folder or a website is confirmed first, as with every file or site the AI opens: aiGate.ts.)
-      const t = r.pick.target;
-      if (!looksLikeGo(said.get(chat) || '')) {
-        if (t.go === 'file' && !(await allowOpen(t.path, [], [], chat))) return 'The person didn’t allow opening that file.';
-        if (t.go === 'url' && !(await allowSite(t.url, 'open', chat))) return 'The person didn’t allow opening that site.';
-      }
-      if (!(await openTarget(t))) return `“${r.pick.title}” isn’t there any more.`;
-      return `Opened ${r.pick.title} (${r.pick.label || r.pick.type}). It is in front of the person now.`;
-    }
-  };
 }

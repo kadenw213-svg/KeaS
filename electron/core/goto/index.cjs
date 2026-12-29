@@ -8,13 +8,15 @@
 //         extra  candidates only the window knows: its open tabs and the Settings pages
 //         ai     false: never ask the AI (the bar while typing)
 //         choose one of `list`'s ids: the choice is made, by the person or by the chat's own AI
+//         skip   ids that are never the answer: the chat that is asking (its title is the request itself)
 //     .warm()                                     builds the list ahead, so the first answer doesn't wait for it
 //   register(ipcMain, { getWindow, log, recent })  the real sources, the one small AI call, window.api.goto
+//   The AI's own tool, go_to, is tool.cjs: every engine has it, a voice call too.
 //
 // The sources: the core's places and each loaded pack's, workspaces, chats, recent files, files in the workspaces and
 // in Desktop, Documents and Downloads (by name only), the dates feed (School's work and exams, Work's shifts, the
-// person's events), notes in every project, links kept in notes (Personal's saved links are lines of a note), and
-// site and app memory with the sites a sign-in is saved for. Each is kept for a short while and rebuilt in the
+// person's events), notes in every project, links kept in notes (Personal's saved links are lines of a note), site
+// and app memory with the sites a sign-in is saved for, and the sites a pack offers by name (School's class site). Each is kept for a short while and rebuilt in the
 // background, so an answer never waits on a slow folder.
 'use strict';
 const path = require('path');
@@ -24,7 +26,7 @@ const R = require('./resolve.cjs');
 const AI_WAIT_MS = 2500;
 /** How long a first answer waits for a source that has never been built. */
 const FIRST_WAIT_MS = 1200;
-const TTL = { places: 5_000, workspaces: 10_000, chats: 5_000, recent: 5_000, dates: 20_000, notes: 30_000, sites: 30_000, files: 120_000 };
+const TTL = { places: 5_000, workspaces: 10_000, chats: 5_000, recent: 5_000, dates: 20_000, notes: 30_000, sites: 30_000, offered: 5_000, files: 120_000 };
 const LABEL = { place: 'place in Kea', setting: 'settings page', workspace: 'workspace', file: 'file', tab: 'open file', chat: 'chat', date: 'dated item', note: 'note', site: 'website', link: 'saved link' };
 
 /** What leaves this module for the window: no working fields. */
@@ -93,12 +95,14 @@ function createGoto(o = {}) {
     const done = (r) => ({ ...base, ...r, pick: r.pick ? shown(r.pick) : null, list: (r.list || []).map(shown), ms: now() - t0 });
     if (!asked.words.length && !asked.kinds.length && !asked.time && !asked.due && !asked.next) return done({ how: 'none', sure: false, pick: null, list: [] });
 
+    const skip = new Set((Array.isArray(a.skip) ? a.skip : []).map(String));
+    const kept = (list) => (skip.size ? list.filter((c) => !skip.has(c.id)) : list);
     let got = await candidates();
-    let d = local(asked, got.all, extra);
+    let d = local(asked, kept(got.all), extra);
     // (Not found or not sure, and some of the list was a little old: once more on a fresh one.)
     if (!d.sure && got.behind) {
       got = await candidates({ fresh: true });
-      d = local(asked, got.all, extra);
+      d = local(asked, kept(got.all), extra);
     }
     if (!d.pick) return done({ how: 'none', sure: false, pick: null, list: [] });
     // (The choice is already made: by the person in the bar's list, or by the chat's AI from the list it was given.)
@@ -220,7 +224,9 @@ function realSources(d) {
       return list;
     },
     workspaces: () => d.spaces().map((s) => ({ id: `workspace:${s.name.toLowerCase()}`, type: 'workspace', title: s.name, also: 'workspace', hint: 'Workspace', target: { go: 'workspace', name: s.name, ...(s.builtin ? { pack: s.builtin } : {}) } })),
-    chats: () => d.chats().map((c) => ({ id: `chat:${c.id}`, type: 'chat', title: c.title, hint: clip(c.project ? path.basename(String(c.project)) : 'Home', 40), at: c.updatedAt, target: { go: 'chat', chat: c.id } })),
+    // (Not a chat that was only someone asking to go somewhere: Kea names a chat after its first message, so "open my
+    // bank" would find the chat called that, every time after the first, in place of the bank.)
+    chats: () => d.chats().filter((c) => !(R.GO.test(String(c.title || '')) && (Number(c.turns) || 0) <= 2)).map((c) => ({ id: `chat:${c.id}`, type: 'chat', title: c.title, hint: clip(c.project ? path.basename(String(c.project)) : 'Home', 40), at: c.updatedAt, target: { go: 'chat', chat: c.id } })),
     recent: () => d.recent().map((r) => fileCandidate({ path: r.path, name: r.name || path.basename(r.path), dir: path.dirname(r.path) }, r.openedAt)),
     async files() {
       const recent = new Set(d.recent().map((r) => String(r.path).toLowerCase()));
@@ -283,6 +289,22 @@ function realSources(d) {
         if (!host || have.has(host)) continue;
         have.add(host);
         out.push({ id: `site:login:${host}`, type: 'site', title: host, also: host.split('.').join(' '), hint: 'Saved sign-in', target: { go: 'url', url: `https://${host}` } });
+      }
+      return out;
+    },
+    /**
+     * Places a pack offers by what people call them (`goto.places`): School's class site is "my school site", and it
+     * opens signed in. Each: { title, names?, also?, hint?, url }; `names` are other things people call it ("College
+     * site"), each as good as the title.
+     */
+    async offered() {
+      const out = [];
+      for (const list of await Promise.all(d.offered ? d.offered() : [])) {
+        for (const p of Array.isArray(list) ? list : []) {
+          if (!p || !p.title || !/^https?:\/\//i.test(String(p.url || ''))) continue;
+          const names = [p.title, ...(Array.isArray(p.names) ? p.names : [])].map(String).filter(Boolean).slice(0, 12);
+          names.forEach((title, i) => out.push({ id: `site:offered:${p.url}${i ? `:${i}` : ''}`, type: 'site', title, also: `${p.also || ''} ${hostOf(p.url)}`, hint: p.hint || hostOf(p.url), target: { go: 'url', url: String(p.url) } }));
+        }
       }
       return out;
     }
@@ -353,7 +375,8 @@ function register(ipcMain, o = {}) {
       roots: () => [safe(() => spaces.homeHere(), ''), ...safe(() => require('../tools/builtin/search.cjs').defaultRoots(), [])],
       dates: (q) => require('../dates/index.cjs').items(q),
       vault: () => require('../vault/index.cjs').get().vault,
-      logins: () => safe(() => require('../logins/vault.cjs').main().list(), [])
+      logins: () => safe(() => require('../logins/vault.cjs').main().list(), []),
+      offered: () => safe(() => require('../packs/loader.cjs').askAll('goto.places'), [])
     })
   });
   handleApp(ipcMain, 'goto:resolve', async (_e, a) => {
@@ -365,7 +388,7 @@ function register(ipcMain, o = {}) {
   });
   // What changes the list: asked again at the next question, not on a timer.
   safe(() => require('../dates/index.cjs').onChanged(() => here.changed('dates')));
-  safe(() => require('../packs/loader.cjs').onChange(() => (here.changed('places'), here.changed('workspaces'))));
+  safe(() => require('../packs/loader.cjs').onChange(() => (here.changed('places'), here.changed('workspaces'), here.changed('offered'))));
   // Built once shortly after Kea is up (never in a hidden worker copy), so the first "take me to" is as quick as the rest.
   if (!process.env.KEA_WORKER_JOB) setTimeout(() => void here.warm().catch(() => {}), app.isPackaged ? 6000 : 1500).unref?.();
 }

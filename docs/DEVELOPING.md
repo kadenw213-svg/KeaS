@@ -205,13 +205,15 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   person said is matched against a list of everything Kea can open (places, files, chats, dated items, notes, saved
   links and sites, workspaces, Settings pages) with no AI, in a few milliseconds. Only when more than one thing fits
   is the AI asked one small question (the candidates' names, nothing else; recorded under the feature `take-me-to`).
-  It is used by the bar, by a chat message that only asks to go somewhere, and by the chat AI's tool `take_me_to`.
-  A new kind of thing to go to is a new source in `goto/index.cjs`.
+  It is used by the bar, by a chat message that only asks to go somewhere, and by the AI's tool `go_to`
+  (`goto/tool.cjs`, in chats and voice calls: the person describes where they want to be, never an address; a
+  website opens in a tab of Kea's browser they can see). A new kind of thing to go to is a new source in
+  `goto/index.cjs`; a pack offers its sites with `goto.places`.
 - **Voice** (`electron/core/voice/`, `src/core/voice/`, contract in `docs/contracts/stage19.md`): the microphone
   button (in the header and in every window Kea opens, or Ctrl+Alt+V) calls Claude. The call is Claude Code's own
   `/voice call` in a hidden terminal (`call.cjs`, node-pty; the screen is read by `callScreen.cjs`), started with a
   chat turn's command line (`planArgs(..., true)`: Kea's tool server, the project's instructions, connectors, their
-  Chrome), so it has every tool a chat has. No chat opens; what was said is kept as a chat of the project. Kea's gate
+  Chrome), so it has every tool a chat has. A call makes no chat: none opens and none is saved. Kea's gate
   decides for Kea's tools; a question Claude Code draws on its screen shows as Allow / Don't beside the call. Voice
   typing (a document's menu) is separate: Whisper on this PC, typed at the cursor. Tests run calls on a stand-in
   (`test/voice/fakeCall.cjs`, `KEA_CALL_CLAUDE`): no microphone, no AI.

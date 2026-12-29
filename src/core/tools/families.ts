@@ -17,6 +17,8 @@ import { openPaths } from '../../lib/open';
 import { allowOpen } from '../../lib/aiGate';
 import { jobStatus, cancelJob } from '../../lib/jobs';
 import { startPay } from '../pay/store';
+import { openTarget, windowCandidates } from '../goto/go';
+import { chatOf } from '../chat/store';
 
 const DOC_LIMIT = 400_000;
 
@@ -176,7 +178,10 @@ export function startTools() {
     resources: resourceList,
     readResource,
     tabs: listTabs,
-    ask: askInChat
+    ask: askInChat,
+    // (go_to, the AI's "take me to": the main process finds the thing, the window opens it. core/goto/go.ts.)
+    // (`skip`: the saved chat that is asking, which is named after the request itself.)
+    go: async (a) => (a.op === 'open' ? { ok: !!a.target && (await openTarget(a.target)) } : { extra: windowCandidates(), skip: a.chat && chatOf(a.chat).chatId ? [`chat:${chatOf(a.chat).chatId}`] : [] })
   });
   // (Purchases the person approves: their cards go into the chats that asked. core/pay/store.ts.)
   startPay();

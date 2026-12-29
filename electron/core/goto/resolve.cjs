@@ -17,6 +17,9 @@
 'use strict';
 
 const GO = /^(?:(?:hey |ok |okay )?kea[, ]+)?(?:please |can you |could you |let'?s )?(?:take me (?:back )?to|bring (?:me )?(?:up|to|back to)|bring up|go (?:back )?to|open up|open|show me|show|pull up|jump to|navigate to|get me to|launch|where is|where'?s|where are|find)\b[\s:,]*/i;
+/** The same asking anywhere in what was said, for speech and longer messages ("um, okay, so can you pull up the budget"). */
+const GO_ANYWHERE = /\b(?:take me (?:back )?to|bring (?:me )?(?:up|to|back to)|bring up|go (?:back )?to|open(?: up)?|show(?: me)?|pull up|jump to|navigate to|get me to|launch|where is|where'?s|where are|find)\b/i;
+const asksToGo = (text) => GO_ANYWHERE.test(String(text || ''));
 /** Words that say two things are wanted, or that something is to be made or changed: that is work for the chat's AI. */
 const WORK = /\b(?:and then|then|after that|write|draft|make|create|build|change|fix|edit|add|delete|remove|send|email|reply|summari[sz]e|explain|rename|move|copy|compare|translate|schedule|remind)\b/i;
 
@@ -292,4 +295,4 @@ function pickAnswer(answer, n) {
   return i >= 1 && i <= n ? i - 1 : -1;
 }
 
-module.exports = { parse, rank, decide, score, stem, pickPrompt, pickAnswer, dayOf, GO };
+module.exports = { parse, rank, decide, score, stem, pickPrompt, pickAnswer, dayOf, GO, asksToGo };

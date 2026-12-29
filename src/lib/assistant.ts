@@ -4,7 +4,7 @@
 // model on this PC, Claude Code, Codex, Gemini CLI, Antigravity CLI): the engine answers, calls Kea's tools through
 // the one registry and gate, sees what they did, and carries on until it's done. The tools themselves live in
 // src/lib/editorTools.ts and electron/core/tools.
-import { goFromChat, noteSaid } from '../core/goto/go';
+import { goFromChat } from '../core/goto/go';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
@@ -173,7 +173,6 @@ export const noteCall = (tabId: string, said: string) => void (said.trim() && ca
 const typed = new Map<string, string>();
 const noteTyped = (tabId: string, text: string, more = false) => {
   typed.set(tabId, more && typed.get(tabId) ? `${typed.get(tabId)}\n${text}` : text);
-  noteSaid(tabId, typed.get(tabId) || '');
   api.tools.said(tabId, typed.get(tabId) || '');
 };
 /** The person's answer to a question in the chat is their own message too. */
@@ -743,7 +742,8 @@ export async function callSpec(tabId: string, callChat: string, project: string)
 // What Claude is told about a voice call in Kea, after the instructions a chat gets.
 const CALL_NOTES = [
   'This is a voice call inside Kea, not a chat: the person hears you and sees no chat, so nothing you write is read. Say what you did or what you need in a sentence or two, and put anything long (a list, a draft, a table) where it belongs with your tools: a file, a note, the document in front of them.',
-  'Do what they ask with Kea’s tools while you talk, exactly as in a chat. “Open a tab”, “open Instagram and log in”, “look at this page” are for Kea’s browser (browser_open, browser_sign_in, browser_read, browser_click): it is on this PC and signed in with their saved sign-ins. Its tabs are hidden while you work; when they want to see the page themselves, hand it to them with browser_show. Never say you can’t open a page or a tab, and don’t look for Chrome unless the person turned on their own Chrome for you.',
+  'They say where they want to be in their own words (“open my school site”, “go to my Instagram page”, “show me my calendar”, “bring up the budget spreadsheet”) and never read an address out loud: call go_to with what they said, and it opens the place, file or website in front of them. Never ask them for a link or an address; when go_to finds nothing, work the site out yourself and give it the address.',
+  'Do what they ask with Kea’s tools while you talk, exactly as in a chat. “Open a tab”, “open Instagram and log in”, “look at this page” are for Kea’s browser (browser_open, browser_sign_in, browser_read, browser_click): it is on this PC and signed in with their saved sign-ins. Its tabs are hidden while you work; a page they asked to see is opened in front of them with go_to, and browser_show hands them a page for something only they can do. Never say you can’t open a page or a tab, and don’t look for Chrome unless the person turned on their own Chrome for you.',
   'Where these instructions say “in this chat” or “the chat”, it means this call. A question for the person is asked out loud. When something needs their yes (a send they didn’t ask for, a payment), Kea shows them Allow / Don’t beside the call; tell them it is there.',
   'A word may have been misheard: take what they most likely meant, and ask when it matters.'
 ].join(' ');

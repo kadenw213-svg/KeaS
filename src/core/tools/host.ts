@@ -87,6 +87,8 @@ export interface HostParts {
   tabs(): any[];
   /** The gate's question, in the chat it is about: true, false, or null when no one is there to answer. */
   ask(q: { chat: string; effect: string; what: string; where?: string }): Promise<boolean | null>;
+  /** go_to (electron/core/goto/tool.cjs): what only the window can open (`extras`), and opening a target here (`open`). */
+  go(a: { op?: string; target?: any; chat?: string }): Promise<{ extra?: any[]; skip?: string[]; ok?: boolean }>;
 }
 
 let started = false;
@@ -125,6 +127,8 @@ export function startToolHost(parts: HostParts) {
           return done(await parts.readResource(scope, String(req.uri || '')));
         case 'tabs':
           return done({ tabs: parts.tabs() });
+        case 'go':
+          return done(await parts.go(req as any));
         default:
           return fail(`Unknown tool request “${req.kind}”.`);
       }

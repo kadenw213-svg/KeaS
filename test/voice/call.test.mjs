@@ -287,7 +287,7 @@ test('a call’s command line is a chat turn’s, opened with /voice call: same 
   assert.equal(optionOf(bare, '--permission-mode'), 'default');
 });
 
-test('in the main process: the call gets Kea’s tool server and the chat’s command line; what the person said reaches the gate; what was said is kept as a chat of the project', async () => {
+test('in the main process: the call gets Kea’s tool server and the chat’s command line; it has go_to with nothing in front; what the person said reaches the gate; no chat is made', async () => {
   const folder = path.join(scratch, 'media');
   fs.mkdirSync(folder, { recursive: true });
   const log = path.join(scratch, 'main-log.txt');
@@ -296,6 +296,12 @@ test('in the main process: the call gets Kea’s tool server and the chat’s co
   const tools = require('../../electron/core/tools/index.cjs');
   const chats = require('../../electron/core/chats/index.cjs');
   const T = voice._test;
+  // (Kea's window is a stand-in that keeps what it is sent. It offers no tools of its own: a call started on one of
+  // Kea's screens, with no file in front.)
+  const sent = [];
+  T.setWindow(() => ({ isDestroyed: () => false, webContents: { id: 1, send: (channel, m) => channel === 'voice:call' && sent.push(m) } }));
+  tools._test.addBuiltins();
+  tools.windowHost.request = async (kind) => (kind === 'list' ? { tools: [] } : {});
   assert.deepEqual(await T.start({ chat: 'nope' }), { ok: false, error: 'That isn’t a call.' });
   const chat = 'call:test1234abcd';
   assert.deepEqual(await T.start({ chat, project: 'Media', cwd: folder, system: 'KEA’S INSTRUCTIONS', model: 'claude-opus-5-5', effort: 'medium' }), { ok: true });
@@ -308,6 +314,14 @@ test('in the main process: the call gets Kea’s tool server and the chat’s co
   const mcp = JSON.parse(optionOf(argv, '--mcp-config'));
   assert.match(mcp.mcpServers.kea.url, /^http:\/\/127\.0\.0\.1:\d+\//);
   assert.match(mcp.mcpServers.kea.headers.Authorization, /^Bearer [0-9a-f]{48}$/);
+  // What that address offers the call, asked the way Claude Code asks: "take me to" by description (go_to, kept
+  // loaded), Kea's browser, and the search for the rest; never a question card (a call asks out loud).
+  const offered = (await (await fetch(mcp.mcpServers.kea.url, { method: 'POST', headers: { ...mcp.mcpServers.kea.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json()).result.tools;
+  const goTo = offered.find((t) => t.name === 'go_to');
+  assert.deepEqual([goTo.inputSchema.required, goTo._meta, goTo.annotations.readOnlyHint], [['what'], { 'anthropic/alwaysLoad': true }, true]);
+  for (const name of ['find_tools', 'use_tool', 'browser_open', 'browser_read', 'browser_sign_in']) assert.ok(offered.some((t) => t.name === name), name);
+  assert.ok(!offered.some((t) => t.name === 'ask_person'));
+  assert.ok(optionOf(argv, '--allowedTools').split(',').includes('mcp__kea'), 'and the command line allows Kea’s tools');
   assert.match(optionOf(argv, '--append-system-prompt'), /^KEA’S INSTRUCTIONS\n\nWorking in this project’s folder:\n/);
   // (One --settings: the gate's rule, and the hard rules every run in a folder gets.)
   const settings = JSON.parse(optionOf(argv, '--settings'));
@@ -325,15 +339,10 @@ test('in the main process: the call gets Kea’s tool server and the chat’s co
   assert.equal(T.state().status, 'off');
   assert.equal(tools.said(chat), '');
   assert.deepEqual(tools.gate.outsideRead(chat), []);
-  // Kept as a chat of the project: in the list, not opened anywhere.
-  const kept = chats.op('list', { project: 'Media' });
-  assert.deepEqual(kept.map((c) => [c.title, c.turns]), [['Call: Open Instagram and log in.', 2]]);
-  assert.deepEqual(chats.op('get', { id: kept[0].id }).items.map((i) => [i.kind, i.text]), [
-    ['user', 'Open Instagram and log in.'],
-    ['assistant', 'Opening Instagram now.\nI’ll tell you when you are signed in.'],
-    ['user', 'Then email Dana the notes.'],
-    ['assistant', 'Sent.']
-  ]);
+  // A call makes no chat: nothing is saved to the project's chats or to Home's.
+  assert.deepEqual([chats.op('list', { project: 'Media' }), chats.op('list', { limit: 500 })], [[], []]);
+  // What was said goes to Kea's window once, for the chat beside the file that was in front; `kept` is gone.
+  assert.deepEqual(sent.filter((m) => m.type === 'ended').map((m) => [Object.keys(m).sort().join(), m.said.map((l) => l.who).join()]), [['chat,error,said,tab,type', 'user,claude,user,claude']]);
   // (Hanging up when there is no call starts one in Kea's window, which isn't there in this test: nothing happens.)
   T.toggle();
   assert.equal(T.current(), null);

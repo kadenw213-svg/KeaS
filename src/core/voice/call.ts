@@ -5,7 +5,7 @@
 // - shows the person a question during the call (one Claude Code put on its screen, or the gate's) and passes their
 //   answer on;
 // - when the call ends: says why if it failed, and gives what was said to the chat of the file it was about.
-// No chat opens and nothing that was said is shown: what was said is kept as a chat of the project by the main process.
+// A call makes no chat: none opens, none is saved, and nothing that was said is shown anywhere.
 import { api } from '../../lib/api';
 import type { CallEvent, CallState } from '../../lib/api';
 import { callSpec, noteCall } from '../../lib/assistant';
@@ -112,7 +112,8 @@ function onCall(ev: CallEvent) {
   keaAsk = null;
   voice().set({ call: NO_CALL, ask: null, purchase: '' });
   if (ev.error) toast(ev.error, 'error');
-  // (The chat of the file the call was about hears what was said with its next message.)
+  // (The chat beside the file the call was about is told, with its next message and unseen, what was said: the call
+  // may have changed that file, and "do what we talked about" should work there. No chat is made for it.)
   if (ev.tab && ev.said.length) noteCall(ev.tab, ev.said.map((l) => `${l.who === 'user' ? 'The person' : 'Claude'}: ${l.text}`).join('\n'));
 }
 

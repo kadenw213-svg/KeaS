@@ -1082,9 +1082,11 @@
   });
   try {
     need(await waitFor(() => !pill() && tid('voice-button')?.dataset.voice === 'off', 10000), 'the microphone button back after hanging up');
-    // (No chat opened and nothing that was said is on the screen; it is kept as a chat of the project.)
+    // (A call makes no chat: no tab opened, nothing that was said is on the screen, and the list of chats has no
+    // "Call: …" in it.)
     if (tabs().tabs.length !== before) throw new Error('the call opened a tab');
-    if (/Open Instagram and log in/.test(document.body.innerText.replace(/Call: Open Instagram[^\n]*/g, ''))) throw new Error('what was said is shown on the screen');
+    if (/Open Instagram and log in/.test(document.body.innerText)) throw new Error('what was said is shown on the screen');
+    if (/\bCall: /.test(document.body.innerText)) throw new Error('the call left a chat in the list');
   } catch (e) {
     failed.push(`call, hung up: ${String(e?.message || e)}`);
   }

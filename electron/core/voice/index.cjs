@@ -5,8 +5,9 @@
 // - the key (Ctrl+Alt+V), read in every window Kea has open, whatever page it shows;
 // - the call button in every window Kea opens beside its own (chip.cjs), and what the call is doing, sent to it and
 //   to Kea's own window;
-// - what was said: to the gate while the call runs (a send the person asked for out loud runs), and kept as a chat of
-//   the project when it ends (core/chats), so it can be opened and carried on.
+// - what was said: to the gate while the call runs (a send the person asked for out loud runs). A call makes no chat:
+//   nothing is saved to the chats and nothing opens. When it ends, the window gets what was said once, for the chat of
+//   the file that was in front (src/core/voice/call.ts).
 'use strict';
 const path = require('path');
 const crypto = require('crypto');
@@ -22,7 +23,7 @@ let wakeWindow = null;
 let log = () => {};
 const OFF = { status: 'off', muted: false, prompt: null };
 let state = { ...OFF }; // what the call is doing: { status, muted, prompt }
-let current = null; // the call that is on: { chat, tab, project, call }
+let current = null; // the call that is on: { chat, tab, call }
 let starting = false;
 let readyId = 0; // the webContents of Kea's window once its voice code is listening
 let queued = null; // a "start a call" asked for while Kea's window was closed
@@ -89,19 +90,6 @@ function tell() {
   pushChips();
 }
 
-/** What was said, as a chat of the project (core/chats): it is in the list, and opening it carries the talk on. */
-function keep(c, said) {
-  if (!said.length) return '';
-  try {
-    const items = said.map((l) => ({ id: crypto.randomBytes(6).toString('hex'), kind: l.who === 'user' ? 'user' : 'assistant', text: l.text, ...(l.who === 'user' ? { feature: 'voice:call' } : {}) }));
-    const first = (said.find((l) => l.who === 'user') || said[0]).text.replace(/\s+/g, ' ').trim();
-    const m = require('../chats/index.cjs').op('put', { rec: { items }, project: c.project, title: `Call: ${first.length > 50 ? `${first.slice(0, 47).replace(/\s+\S*$/, '')}…` : first}` });
-    return m ? m.id : '';
-  } catch (e) {
-    log('voice: keeping the call', String(e?.message || e));
-    return '';
-  }
-}
 /** What the call used, for the usage report (governor/usageTally.cjs): under "voice:call". */
 function count(model, ended) {
   try {
@@ -114,7 +102,7 @@ function count(model, ended) {
 
 /**
  * Start a call. spec (src/core/voice/call.ts builds it as a chat's message is built): { chat: "call:<id>", tab?
- * (the file or chat in front, whose editor tools the call gets), project, cwd?, system, model?, effort?, web? }.
+ * (the file or chat in front, whose editor tools the call gets), cwd?, system, model?, effort?, web? }.
  * → { ok: true } or { ok: false, error }: one line saying what is needed.
  */
 async function start(spec) {
@@ -150,7 +138,7 @@ async function start(spec) {
     // counts as having read text from outside from its start: the password store and sign-in codes stay closed to
     // it, and an email goes only to people the person named. Kea's own sign-ins still work. tools/outsideText.cjs.)
     if (run.web || withConnectors || withChrome) tools.gate.sawOutside(chat, { id: 'voice_call', outside: 'web' });
-    const mine = { chat, tab: String(spec.tab || ''), project: String(spec.project || ''), call: null };
+    const mine = { chat, tab: String(spec.tab || ''), call: null };
     const closeConn = conn.close;
     conn = null;
     const call = C.createCall({
@@ -179,9 +167,8 @@ async function start(spec) {
           require('../logins/checkout.cjs').release(chat);
           if (current === mine) current = null;
           state = { ...OFF };
-          const kept = keep(mine, ev.said);
           count(run.model, ev);
-          toWindow('voice:call', { type: 'ended', chat, tab: mine.tab, error: ev.error || '', said: ev.said, kept });
+          toWindow('voice:call', { type: 'ended', chat, tab: mine.tab, error: ev.error || '', said: ev.said });
           tell();
         }
       }
@@ -361,4 +348,4 @@ function register(opts = {}) {
   });
 }
 
-module.exports = { register, skip, _test: { chips, toggle, start, state: () => state, current: () => current } };
+module.exports = { register, skip, _test: { chips, toggle, start, state: () => state, current: () => current, setWindow: (fn) => (getWindow = fn) } };
