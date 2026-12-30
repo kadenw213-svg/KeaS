@@ -272,7 +272,7 @@
       {
         "provider": "github",
         "owner": "kadenw213-svg",
-        "repo": "kea",
+        "repo": "kea-old",
         "releaseType": "release"
       }
     ],
