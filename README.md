@@ -1,93 +1,97 @@
-<p align="center">
-  <img src="build/icon.png" width="96" alt="Kea logo">
-</p>
+<p align="center"><img src="build/icon.png" width="96" alt=""></p>
 
-<h1 align="center">Kea</h1>
+# Kea School
 
-<p align="center">
-  Ask for it, and Kea does it: files, calendar, school and work in one app, for Windows and Android.
-</p>
-
-<p align="center">
-  <a href="https://github.com/kadenw213-svg/kea/releases/latest"><b>⬇ Download Kea</b></a>
-</p>
-
----
-
-Kea is one place to ask for things and get them done on your own computer. You talk to it in a chat; it opens,
-writes and edits your files, keeps your calendar and notes, and runs longer jobs in the background while you keep
-talking. School, Work and Pipelines are packs you turn on when you want them.
-
-## The chat
-
-Every chat can use Kea's tools: your files and their editors, the calendar, your notes, the web, and the services
-you connect. Kea runs on the AI you choose: Claude Code, Codex, Gemini CLI or Antigravity CLI on your own plan, an
-API key, or the AI included with a Kea account. Anything that sends, posts, pays or submits waits for your say.
-
-## Files
-
-Kea opens and saves Word, Excel, PowerPoint, OpenDocument and PDF files directly on your computer, and Google Docs,
-Sheets and Slides from your Drive. The document editor handles tracked changes, comments, citations and equations.
-The spreadsheet has a formula engine with 140+ functions, plus charts. The PDF editor can change existing text,
-fill in and sign forms, redact, and make scanned pages searchable with OCR. There are editors for photos, video and
-code too. Call Claude from any of Kea's windows: you talk, it talks back and does the work in Kea (on your Claude plan). Voice typing runs Whisper on your own machine. The chat beside a file edits that file with the editor's
-own tools, each change one Ctrl+Z.
-
-## Calendar, notes and workspaces
-
-One calendar shows everything with a date: your own events, and what the packs add (class work, shifts). Notes are
-plain files Kea and you both read and write. Workspaces keep the files, chats and notes of one part of your life
-together.
-
-## School
-
-Kea signs in to your class site in its own browser window and reads it through the site's API, not by scraping
-pages. Each class's work is placed on the calendar, linked to the files, outside platforms and turn-in pages it
-belongs to. A daily check catches new work, changed dates, messages and announcements, mostly without AI. For
-studying, Kea writes practice questions from your course material and teaches what you miss. Works with schools
-that use Canvas or D2L Brightspace.
-
-## Work
-
-For a team: schedules, availability, a time clock, certifications and payroll preparation, run from the
-organization's own computer. You join an organization with its join code.
-
-## Pipelines
-
-Jobs Kea runs for you on a schedule or when something happens, built by describing them in a chat.
-
-## Phone
-
-The Android app shows your classes, calendar, inbox and grades, and scans paper homework into a PDF to turn in.
-It gets them from your Kea account.
-
-## Accounts and sync
-
-Kea works without an account: everything stays on the device. A free Kea account (**Sign in with Google** or
-Microsoft; there's no Kea password) keeps your things in step between your computers and your phone, through Kea
-cloud or a synced folder you choose (Google Drive, OneDrive, Dropbox). Once signed in, you stay signed in on that
-device, offline too, until you sign out.
+Kea School keeps up with your classes and helps you study for them. It signs in to your school's class site (Canvas
+or D2L Brightspace), puts every piece of graded work on one calendar with the files and pages it belongs to, and
+turns your course material into practice questions, guides and lessons. It runs on Windows, with an Android app for
+what's due and for handing in paper work.
 
 ## Install
 
 **Windows 10 or 11 (64-bit):** download `Kea-Setup-….exe` from the
-[latest release](https://github.com/kadenw213-svg/kea/releases/latest) and run it. The installer isn't
-code-signed yet, so Windows may show a warning; choose **More info → Run anyway**. Kea updates itself after that.
+[latest release](https://github.com/kadenw213-svg/KeaS/releases/latest) and run it. The installer isn't code-signed
+yet, so Windows may show a warning; choose **More info → Run anyway**. It updates itself after that.
 
 **Android 6 or later:** download `Kea-Android.apk` from the same release and open it on your phone.
 
+The AI parts run on the AI you connect: Claude Code or Codex on your own plan, or an API key.
+
+## Your classes
+
+- **Class sites.** Kea signs in to your class site in its own browser window and reads it through the site's API,
+  with your own signed-in session, not by scraping pages. Several sites can be connected at once and read as one
+  list of classes.
+- **One calendar.** Every assignment, quiz, discussion and test is placed on the calendar, linked to its files,
+  outside platforms and turn-in page. An extension given to you alone is read from your own lists and marked
+  Extended. Graded work shows its score; you check it off.
+- **A daily check** catches new work, changed dates, grades, messages and announcements, mostly without AI. Only
+  what changed is read again.
+- **The class library.** Every file a class site shows (slides, readings, review sheets, study guides) is downloaded
+  once and turned into text by code, so studying draws on the class's own material.
+- **Your own calendar app too.** Calendar → Share gives a private link that Google Calendar, Apple Calendar or
+  Outlook can subscribe to.
+- **Hand in.** Send an open file to an assignment folder: Kea opens that folder's page with the file already in the
+  upload box, and you press Submit. Kea never submits for you and never takes a quiz for you.
+
+## Studying
+
+- **Assignment guides.** Each assignment gets a guide written ahead of time: what it's about and its goal, the steps
+  in order, what to hand in and where, and the rubric. The class site's own wording is always there underneath.
+- **Practice questions** at exam level, written ahead from the class's own material: near-miss choices, no
+  giveaways, real pictures where they help. Review brings back a new version of a question, never the same one word
+  for word.
+- **Teach me this.** After a question you missed or didn't know, Kea writes a short lesson on it, streamed in as it
+  is written, with a check question at the end. Follow-up questions continue the same lesson.
+- **Mastery.** Each topic goes from Not started to Learning to Mastered, and only a quiz marks it Mastered. Classes
+  are laid out by week, with that week's chapters under each.
+- **Practice tests.** A set of questions drawn from a test's chapters, with no feedback until the end; then the
+  score by topic and every miss with its explanation.
+- **Study sets.** Learn, Match, Test and spaced Review on flashcard sets, including sets pasted in from Quizlet, all
+  on your computer with no AI. Listen reads a set aloud, hands-free.
+- **Classes you make.** Give a topic, a level and a length in hours, and your AI plans a self-paced class: a class
+  map to check first, then chapters in learning order with real open readings and questions for each concept.
+- **Kea classes.** Join an instructor's class with a code or link for its sessions, study sets and leaderboards.
+
+## Phone
+
+The Android app shows what's due, your classes, calendar, messages and grades, sends the notifications that matter
+(grades come as a quiet digest), and scans paper homework into a PDF to hand in. It gets everything from your Kea
+account. Studying with the AI stays on the computer.
+
+## Accounts and sync
+
+Kea School works without an account: everything stays on the computer. A free Kea account (**Sign in with Google**
+or Microsoft; there's no Kea password) keeps your classes in step between your computers and your phone through Kea
+cloud.
+
 ## Built with
 
-Electron, React and TypeScript, with pdf.js and pdf-lib for PDFs, TipTap for documents, and CodeMirror for
-plain text. A Python engine keeps the class database in SQLite. The phone app is built with Capacitor. Voice
-typing uses Whisper through Transformers.js, and OCR uses Tesseract. Small local models (llama.cpp) only choose
-between options Kea gives them and never write text. To build Kea from source, see
+Electron, React and TypeScript. A Python engine keeps the class database in SQLite. The phone app is built with
+Capacitor. PDFs use pdf.js and pdf-lib, OCR uses Tesseract, and voice typing uses Whisper through Transformers.js.
+Small local models (llama.cpp) only choose between options Kea gives them and never write text.
+
+## Developing
+
+```
+npm install
+npm run dev                                  # hot reload
+npm run typecheck
+npm run dist                                 # the Windows installer
+node scripts/mobile-apk.cjs                  # the Android app
+node packs/school/test/canvas/run.cjs        # the Canvas reader end to end, no Canvas school needed
+```
+
+The School code is in `packs/school/`: `main/` reads the class sites and writes the questions and guides, `ui/` is
+the screens, and `resources/scholar/engine` is the Python engine (`.venv/Scripts/python -m pytest -q` there runs its
+tests). The phone app is in `mobile/`. The full map and the release steps are in
 [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Feedback
 
-Report bugs and ideas through **Settings → Feedback** in Kea, or [open an issue](https://github.com/kadenw213-svg/kea/issues).
+Report bugs and ideas through **Settings → Feedback**, or [open an issue](https://github.com/kadenw213-svg/KeaS/issues).
 
----
+## License
 
-MIT licensed. Includes content from Wikimedia Commons, and models under the OpenAI Whisper (MIT), Llama 3.2 Community and Qwen2.5 (Apache 2.0) licences.
+MIT. Includes content from Wikimedia Commons, and models under the OpenAI Whisper (MIT), Llama 3.2 Community and
+Qwen2.5 (Apache 2.0) licences.
