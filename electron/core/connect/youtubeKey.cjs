@@ -119,7 +119,7 @@ function setup({ line = () => {}, auto = false } = {}) {
 /** Asked for by the person (youtube_research `what: "setup"`): waits for it, but not past what an engine allows a tool. */
 async function ask(ctx, opts = {}) {
   const there = !!ctx && !!ctx.chat && (typeof ctx.person === 'function' ? ctx.person() === true : true);
-  if (!ownKey() && !there) return { ok: false, code: 'NOBODY', text: 'Setting up the person’s own YouTube API key needs them once, in their browser (Google asks them to allow it), and no one is here now. Say so; in a chat with them, ask again.' };
+  if (!ownKey() && !there) return { ok: false, code: 'NOBODY', text: 'Setting up the person’s own YouTube API key needs them once, in their browser (Google asks them to allow it), and no one is here now, so it wasn’t started. Carry on: YouTube research works without the key, from YouTube’s pages. The setup can be asked for again in a chat with them.' };
   const waitMs = opts.waitMs ?? ASK_WAIT_MS;
   let timer;
   const r = await Promise.race([setup(opts), new Promise((res) => (timer = setTimeout(() => res(null), waitMs)))]);

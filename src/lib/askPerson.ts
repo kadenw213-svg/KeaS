@@ -179,6 +179,7 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
         service: { type: 'string', description: 'The service: its name or id ("ElevenLabs", "openai"), an MCP server address (https://…/mcp), or "Microsoft 365".' },
         why: { type: 'string', description: 'One short line: what it’s for ("for the voice-over step").' },
         name: { type: 'string', description: 'Optional: the connection name a step looks for, if it isn’t the usual one.' },
+        again: { type: 'boolean', description: 'Google only: it is connected, but a Google tool said Kea lacks a permission. true asks Google for every permission again (the person presses Allow once).' },
         site: {
           type: 'object',
           description: 'For a service Kea has no entry for (one you researched): its API host ("api.higgsfield.ai"), the page where keys are made (keyPage: Kea starts there), its API docs (docs), and how the key is sent: kind bearer (Authorization: Bearer, the usual), header (with headerName, e.g. "X-API-Key"), or query (with paramName). Read the docs to get this right. The key is saved for that host only; an HTTP Request step then uses it by the connection name.',
@@ -212,12 +213,12 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
         // (Google is Kea's own connection, not a key: its consent page opens in the person's browser at once, with
         // no card to press first. Their yes there is the connecting. The Google tools are offered from then on.)
         const st = await env.google.status().catch(() => null);
-        if (st?.signedIn) return `Already connected: Google${st.email ? ` (${st.email})` : ''}. Its tools are here: drive_search, drive_read, google_sheet_range_read, google_form_read, google_apps_script_read and the rest (find_tools “google”).`;
+        if (st?.signedIn && input?.again !== true) return `Already connected: Google${st.email ? ` (${st.email})` : ''}. Its tools are here: drive_search, drive_read, google_sheet_range_read, google_form_read, google_apps_script_read and the rest (find_tools “google”).`;
         try {
           const r = await env.google.connect();
           return `Connected: Google${r?.email ? ` (${r.email})` : ''}. Its tools are offered now: drive_read, drive_search, google_sheet_range_read, google_sheet_range_write, google_form_read, google_form_update, google_apps_script_read, google_apps_script_update (find_tools “google”; run them with use_tool if they aren’t in your list). Carry on with what the person asked.`;
         } catch (err: any) {
-          return `Google wasn’t connected: ${String(err?.message || 'the person closed Google’s page')}. Don’t ask again in this conversation; say what won’t work without it.`;
+          return `Google wasn’t connected: ${String(err?.message || 'the person closed Google’s page')}. Don’t open Google’s page again unless the person asks. Do what can be done without it (a file they attached or exported, a public page in Kea’s browser), and say plainly what still needs Google.`;
         }
       } else if (/microsoft|outlook|office|m365|365/.test(low)) {
         const has = saved.find((c) => c.kind === 'oauth' && c.allowedHosts.includes('graph.microsoft.com'));
@@ -246,7 +247,7 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
       if (!spec) throw new Error('Say which service to connect.');
       const answer = await waitForAnswer(tabId, { text: `Connect ${spec.label}`, ask: { question: `Connect ${spec.label}`, connect: spec } }, isStopped);
       if (answer === 'stopped') return 'Not connected: the person stopped the chat.';
-      if (answer === null || Array.isArray(answer)) return `${spec.label} wasn’t connected (the person skipped it, or Kea couldn’t and said why in the card). Don’t ask again in this conversation; say what won’t work without it.`;
+      if (answer === null || Array.isArray(answer)) return `${spec.label} wasn’t connected (the person skipped it, or Kea couldn’t and said why in the card). Don’t show the card again unless they ask. Do what can be done without it (another connection or tool that reaches the same thing, the service’s public pages in Kea’s browser, a search), and say plainly what still needs ${spec.label}.`;
       return `Connected: ${answer}. Steps that use ${spec.label} find it by that name. You never see the key.`;
     }
   } as AssistantTool;
@@ -256,7 +257,7 @@ export function askTool(tabId: string): AssistantTool {
   return {
     name: 'ask_person',
     description:
-      'Ask the person right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Never ask what you can look up or safely assume. Ask everything you need in one call: one question, or `questions` with at most 3 short ones; give `choices` where there are a few likely answers, your recommendation first. Skipped means use a sensible default and say so. Never ask for passwords, API keys or card numbers: to connect a service, use connect_service, which takes the key safely without you seeing it.',
+      'Ask the person right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Never ask what you can look up or safely assume, and never ask them to do something a tool of yours can do (open a page, find an address, copy text across): do it. Ask everything you need in one call: one question, or `questions` with at most 3 short ones; give `choices` where there are a few likely answers, your recommendation first. Skipped means use a sensible default and say so. Never ask for passwords, API keys or card numbers: to connect a service, use connect_service, which takes the key safely without you seeing it.',
     input_schema: {
       type: 'object',
       properties: {

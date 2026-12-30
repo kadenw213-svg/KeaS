@@ -731,3 +731,67 @@ test('a job that was going on an AI that is gone when Kea starts again carries o
   assert.match(second.spec.content[0].text, /Header row written/);
   assert.equal(s2.jobs.get(j.id).note, 'On Claude Code, because Codex isn’t signed in on this PC.');
 });
+
+// ---------- Nothing waits for ever on a person who isn't there ----------
+// (Owner's own runs, 2026-12-29: a question waited 240 s, was asked again and waited 240 s again, with nobody at the
+// chat. A job that was told "ask again to keep waiting" every time could wait as long as it kept asking.)
+test('a question nobody answers is waited for three times, then the job is told to go on; in a pipeline’s run, once', async () => {
+  const s = setup({ askMs: 15 });
+  const j = s.jobs.start({ goal: 'Make the schedule.' }, { chat: 'tab-1' });
+  await settle();
+  const ask = () => s.jobs.ask(`job:${j.id}`, { question: 'Which month is it for?' });
+  assert.match(await ask(), /^No answer yet\. Go on with what doesn’t depend on it, and find it out another way if you can/);
+  assert.match(await ask(), /^No answer yet\./);
+  assert.match(await ask(), /^Still no answer, so stop waiting for it\. Go on with the most sensible choice and say which you took/);
+  // Asked yet again: answered at once, with no wait.
+  const t0 = Date.now();
+  assert.match(await ask(), /^Still no answer, so stop waiting/);
+  assert.ok(Date.now() - t0 < 10, 'no further wait');
+  assert.equal(s.events.filter((e) => e.type === 'question').length, 1, 'the person was asked once');
+  // The question stays open: an answer that comes later still reaches the job, as a message.
+  assert.equal(s.jobs.get(j.id).waiting, true);
+  assert.equal(s.jobs.answer(j.id, 'February'), true);
+  assert.deepEqual(s.adapter.last().sent, ['[From the person, through the chat] Your question “Which month is it for?” was answered: February']);
+
+  // A pipeline's step, run from a chat: nobody watches it, so one wait.
+  const p = s.jobs.start({ goal: 'Run step 1.' }, { chat: 'tab-1', kind: 'pipeline' });
+  await settle();
+  assert.match(await s.jobs.ask(`job:${p.id}`, { question: 'Send it to everyone?' }), /^Still no answer, so stop waiting/);
+  assert.match(await s.jobs.ask(`job:${p.id}`, { question: 'Send it to everyone?' }), /^Still no answer, so stop waiting/);
+});
+
+test('a job’s connect_service: the card goes to the chat that started it; with nobody there nothing is opened, and an unfinished card is waited for twice', async () => {
+  const s = setup();
+  const T = jobTools.records(s.jobs, { now: () => s.t });
+  const tool = T.self.find((r) => r.id === 'connect_service');
+  assert.ok(tool && !tool.pinned);
+  const j = s.jobs.start({ goal: 'Voice the script.' }, { chat: 'tab-1' });
+  const p = s.jobs.start({ goal: 'Run step 2.' }, { chat: 'tab-1', kind: 'pipeline' });
+  const lone = s.jobs.start({ goal: 'A pack’s own work.' }, {});
+  await settle();
+  const calls = [];
+  let answer = { ok: true, text: 'The person hasn’t answered yet; it is still open in the chat. Nothing is wrong.' };
+  const ctx = (id, person = true) => ({ chat: `job:${id}`, scope: { tab: `job:${id}` }, person: () => person, call: async (name, input, scope) => (calls.push({ name, input, scope }), answer) });
+  const text = (o) => (typeof o === 'string' ? o : o.text);
+
+  // Nobody there: a pipeline's run, a job with no chat, Kea's window away. Nothing is opened, and the answer is at once.
+  for (const c of [ctx(p.id), ctx(lone.id), ctx(j.id, false)]) {
+    const out = await tool.run({ service: 'ElevenLabs' }, c);
+    assert.equal(out.ok, false);
+    assert.match(out.text, /^Nobody is at Kea to connect ElevenLabs now, so nothing was opened and nothing waits\. Go another way first: .*browser_open.*job_fail and name the connection/);
+  }
+  assert.deepEqual(calls, []);
+
+  // The person is at the chat: the chat's own connect_service runs for that chat, and the card is waited for twice.
+  assert.match(text(await tool.run({ service: 'ElevenLabs', why: 'for the voice-over' }, ctx(j.id))), /^ElevenLabs isn’t connected yet: its card is open in the chat\. Do what doesn’t depend on it meanwhile/);
+  assert.deepEqual(calls[0], { name: 'connect_service', input: { action: 'connect', service: 'ElevenLabs', why: 'for the voice-over' }, scope: { tab: 'tab-1' } });
+  assert.match(text(await tool.run({ service: 'ElevenLabs', why: 'for the voice-over' }, ctx(j.id))), /nobody has finished it\. Stop waiting for it and go another way now/);
+  // Connected: the chat's answer goes back as it is.
+  answer = { ok: true, text: 'Connected: ElevenLabs API key.' };
+  assert.deepEqual(await tool.run({ service: 'ElevenLabs' }, ctx(j.id)), answer);
+  // The chat was closed: there is no card to show.
+  answer = { ok: false, text: 'There’s no tool called connect_service here.' };
+  assert.match(text(await tool.run({ service: 'Google', again: true }, ctx(j.id))), /^Nobody is at Kea to connect Google now/);
+  assert.deepEqual(calls.at(-1).input, { action: 'connect', service: 'Google', again: true });
+  assert.equal(text(await tool.run({ service: ' ' }, ctx(j.id))), 'Say which service to connect.');
+});

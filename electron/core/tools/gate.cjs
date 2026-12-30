@@ -190,7 +190,7 @@ function ruleMatches(rule, tool) {
   return !r.slice(5).includes('__') && tool.startsWith(`${r}__`);
 }
 
-const NO_ONE = 'needs the person’s yes, and no one is at this chat to give it. Say what is waiting for them; don’t try it another way.';
+const NO_ONE = 'needs the person’s yes, and no one is at this chat to give it. Don’t try it another way: carry on with the rest of the work, and say what is waiting for them.';
 const SAID_NO = 'The person said no. Don’t do it another way; ask what they would like instead.';
 
 /**

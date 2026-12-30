@@ -106,6 +106,68 @@ test('a wait for the person answers “not yet” before the engine’s silent-t
   }
 });
 
+// (Tools' words for a missing connection are written for the person: "… in Settings → Connections". An AI that read
+// them told the person to go to Settings; it has connect_service, so it is told to use it.)
+test('a tool that fails for a missing connection: the AI is told it can connect it itself, when the chat has connect_service; a sign-in that ran out stays the person’s', async () => {
+  const words = {
+    key: 'There’s no Connection called “Runway API key” allowed for api.runwayml.com on this PC. Add it in Settings → Connections.',
+    google: 'Kea doesn’t have permission for Google Sheets yet. Connect Google again (Settings → Google account) and tick every box Google shows.',
+    expired: 'TikTok no longer accepts the sign-in. Sign in again in Settings → Connections.',
+    other: 'The sheet has no tab called “March”.'
+  };
+  tools.registry.add('wiring-missing', [{ id: 'needs_connection', title: 'Needs a connection', description: 'Fails.', effect: 'read', tags: [], input_schema: { type: 'object', properties: { which: { type: 'string' } } }, run: ({ which }) => ({ ok: false, text: words[which] }) }], { when: (scope) => !!scope.tab });
+  const realRequest = tools.windowHost.request;
+  const call = async (which, tab = 'tab-c') => (await tools.call({ tab }, 'needs_connection', { which }, { chat: tab })).text;
+  try {
+    // No connect_service in this chat (no window): the words are as they were.
+    assert.equal(await call('key'), words.key);
+    tools.windowHost.request = async (kind) => (kind === 'list' ? { tools: [{ id: 'connect_service', title: 'Connect', description: 'Connect a service.', host: 'window', effect: 'read', tags: ['person'], input_schema: { type: 'object', properties: {} } }] } : { ok: false, text: 'No window.' });
+    assert.equal(await call('key', 'tab-d'), `${words.key} You can do this yourself, without sending the person to Settings: connect_service with the service’s name (and \`name\`, when a particular connection name is looked for) sets it up; then make this call again.`);
+    assert.equal(await call('google', 'tab-d'), `${words.google} You can do this yourself, without sending the person to Settings: connect_service with service "Google" (and again: true when Google is already connected) asks Google for it; then make this call again.`);
+    assert.equal(await call('expired', 'tab-d'), words.expired);
+    assert.equal(await call('other', 'tab-d'), words.other);
+  } finally {
+    tools.windowHost.request = realRequest;
+  }
+});
+
+test('a job’s connect_service, through the registry: the chat’s own tool runs for the chat that started the job, and a pipeline’s step opens nothing', async () => {
+  const jobTools = require('../../electron/core/jobs/tools.cjs');
+  const kinds = { 'job:j00002': '', 'job:j00003': 'pipeline' };
+  const fake = { parentOf: (c) => (c in kinds ? 'tab-p' : ''), kindOf: (c) => kinds[c] || '' };
+  tools.registry.add('job-self-connect', jobTools.records(fake).self.filter((r) => r.id === 'connect_service'), { when: jobTools.forJobs });
+  tools.setJobs({ parentOf: fake.parentOf, saidFor: () => '', titleOf: () => 'Voice-over', kindOf: fake.kindOf });
+  const wc = { send() {}, isDestroyed: () => false };
+  const win = { isDestroyed: () => false, webContents: wc };
+  tools._test.setDeps({ getWindow: () => win });
+  tools.windowHost._test.set({ getWindow: () => win });
+  tools.windowHost._test.markReady(wc);
+  const realRequest = tools.windowHost.request;
+  const sent = [];
+  tools.windowHost.request = async (kind, payload) => {
+    if (kind === 'list') return { tools: payload.scope?.tab === 'tab-p' ? [{ id: 'connect_service', title: 'Connect', description: 'Connect a service.', host: 'window', effect: 'read', tags: ['person'], input_schema: { type: 'object', properties: { service: { type: 'string' }, action: { type: 'string' } } } }] : [] };
+    sent.push(payload);
+    return { ok: true, text: 'Connected: ElevenLabs API key.' };
+  };
+  try {
+    const out = await tools.call({ tab: 'job:j00002' }, 'connect_service', { service: 'ElevenLabs' }, { chat: 'job:j00002' });
+    assert.deepEqual(out, { ok: true, text: 'Connected: ElevenLabs API key.' });
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].scope, { tab: 'tab-p' }, 'the card is the parent chat’s');
+    assert.deepEqual(sent[0].input, { action: 'connect', service: 'ElevenLabs' });
+    // A pipeline's step: nobody is there, so nothing reaches the window and the answer is at once.
+    const step = await tools.call({ tab: 'job:j00003' }, 'connect_service', { service: 'ElevenLabs' }, { chat: 'job:j00003' });
+    assert.equal(step.ok, false);
+    assert.match(step.text, /^Nobody is at Kea to connect ElevenLabs now, so nothing was opened and nothing waits\./);
+    assert.equal(sent.length, 1);
+  } finally {
+    tools.windowHost.request = realRequest;
+    tools._test.setDeps({ getWindow: () => null });
+    tools.windowHost._test.set({ getWindow: () => null });
+    tools.setJobs({ parentOf: () => '', saidFor: () => '', titleOf: () => '', kindOf: () => '' });
+  }
+});
+
 test('the run log: a tool call that says how to take itself back is a step “Undo” takes back through the tool’s own undo tool', async () => {
   const log = createRunLog({ dir: path.join(dir, 'runs'), call: (name, input, o) => tools.call({ tab: o.chat }, name, input, { chat: o.chat }) });
   tools.watch({

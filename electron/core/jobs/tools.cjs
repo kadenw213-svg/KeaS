@@ -1,7 +1,8 @@
 // The job tools (docs/contracts/stage10.md, section 1): how a chat hands work to a background job and stays free to
 // talk, and how a job reports and asks back. Two registry families:
 //   "jobs"      for an ordinary chat: job_start, job_send (both always loaded), job_stop, job_status, job_list
-//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report, job_handoff, job_fail (always loaded)
+//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report, job_handoff, job_fail (always loaded),
+//               and connect_service (found when needed: a Connect card in the chat that started the job)
 // Results are short: what happened and the job's id.
 //
 // No Electron in here: records(jobs) is handed the job manager (jobs.cjs), so the tests run the tools as they are.
@@ -40,8 +41,13 @@ function line(j, now = Date.now()) {
 // only an idea with nothing asked for yet waits.)
 const GO = /\b(build|go|start|begin|do it|do that|make|create|run|yes|yep|yeah|ok|okay|sure|proceed|ship|write|set ?up|implement|let'?s|let’s|sounds good|approved?|continue|carry on|finish|fix|repair|update|change|edit|add|remove|rename|clean ?up|automate|connect|import|convert|move|merge|sort|organi[sz]e|review|check|audit|redo|rewrite|replace|install|publish|send)\b/i;
 
+// A Connect card a job asked for that is still open in the chat (the words of tools/index.cjs for a wait on the person).
+const CARD_OPEN = /^The person hasn’t answered yet/;
+const CONNECT_WAITS = 2;
+
 function records(jobs, o = {}) {
   const now = o.now || (() => Date.now());
+  const connectWaits = new Map(); // job chat and service -> how often its card was waited for
   const chat = [
     {
       id: 'job_start',
@@ -136,7 +142,7 @@ function records(jobs, o = {}) {
       pinned: true,
       effect: 'read',
       tags: ['jobs', 'ask', 'person', 'question'],
-      description: 'Ask the person one question that only they can answer and that changes the result. It is shown in the chat that started this job; the answer comes back here. It can take a while: if none comes, you are told to go on, and the answer reaches you later as a message.',
+      description: 'Ask the person one question that only they can answer and that changes the result. It is shown in the chat that started this job; the answer comes back here. It can take a while: if none comes, you are told to go on, and the answer reaches you later as a message. Never for what you can find out or do yourself with a tool.',
       input_schema: { type: 'object', properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, description: 'Choices, your recommendation first' } }, required: ['question'] },
       run: (input, ctx) => jobs.ask(chatOf(ctx), input)
     },
@@ -166,9 +172,53 @@ function records(jobs, o = {}) {
       pinned: true,
       effect: 'read',
       tags: ['jobs', 'fail', 'failed', 'cannot', 'error', 'stop'],
-      description: 'Say that this job could not do its work, so it ends as failed and not as done: something it needs isn’t there or can’t be opened, a tool it depends on fails and there is no other way. Give exactly what failed and why, in a sentence or two; the person sees it. Then stop. Not for a job that is partly done: finish what can be done and say in your last message what is left.',
+      description: 'Say that this job could not do its work, so it ends as failed and not as done: something it needs isn’t there or can’t be opened, and every way you tried failed (one failed tool is not that: try another tool, a search for how, the page itself first). Give exactly what failed, what you tried and why it didn’t work, in a sentence or two; the person sees it. Then stop. Not for a job that is partly done: finish what can be done and say in your last message what is left.',
       input_schema: { type: 'object', properties: { reason: { type: 'string', description: 'What failed and why, plainly' } }, required: ['reason'] },
       run: (input, ctx) => (jobs.fail(chatOf(ctx), input.reason) ? 'Noted: this job ends as failed with that reason. Stop here; change nothing more.' : { ok: false, text: 'Say what failed and why, in a sentence or two.' })
+    },
+    {
+      // A job has no chat of its own to show a card in: the card goes to the chat that started it, where the chat's
+      // own connect_service (src/lib/askPerson.ts) does the connecting. With nobody there (a pipeline's run, a chat
+      // that was closed) nothing is opened and nothing is waited for: the job is told to go another way.
+      id: 'connect_service',
+      title: 'Connect a service',
+      effect: 'read',
+      tags: ['connect', 'connection', 'service', 'key', 'sign in', 'google', 'microsoft', 'mcp'],
+      description: 'Connect a service this job needs and that isn’t connected: an API key service by its name, an MCP server by its address, Google (service "Google"; with again: true when it is connected but a Google tool says a permission is missing), Microsoft 365. Kea sets it up itself, with one card in the chat that started this job; the person only does what only they can. You get back the connection’s name. When nobody is there (a pipeline’s run), nothing is opened: you are told at once, and go another way.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          service: { type: 'string', description: 'The service: its name ("ElevenLabs", "Google", "Microsoft 365") or an MCP server address' },
+          why: { type: 'string', description: 'One short line: what it’s for' },
+          name: { type: 'string', description: 'Optional: the connection name a step looks for' },
+          again: { type: 'boolean', description: 'Google only: ask for every permission again' }
+        },
+        required: ['service']
+      },
+      async run(input, ctx) {
+        const service = String(input.service || '').trim();
+        if (!service) return { ok: false, text: 'Say which service to connect.' };
+        const jobChat = chatOf(ctx);
+        // (A job started by a job: the card goes to the chat the person is in.)
+        let parent = jobs.parentOf(jobChat);
+        for (let i = 0; i < 5 && jobOfChat(parent); i++) parent = jobs.parentOf(parent);
+        const nobody = { ok: false, text: `Nobody is at Kea to connect ${service} now, so nothing was opened and nothing waits. Go another way first: a connection Kea already has that reaches the same thing (find_tools), the service’s public pages in Kea’s browser (browser_open) or with read_site, a search for another source. If the work can’t be done without ${service}, say so with job_fail and name the connection: the person connects it once in a chat, and this runs again.` };
+        const there = !!parent && !jobOfChat(parent) && jobs.kindOf(jobChat) !== 'pipeline' && typeof ctx.person === 'function' && ctx.person() === true && typeof ctx.call === 'function';
+        if (!there) return nobody;
+        const args = { action: 'connect', service, ...(input.why ? { why: String(input.why) } : {}), ...(input.name ? { name: String(input.name) } : {}), ...(input.again === true ? { again: true } : {}) };
+        const out = await ctx.call('connect_service', args, { tab: parent });
+        if (out && out.ok === false && /no tool called/i.test(String(out.text || ''))) return nobody;
+        const key = `${jobChat}\n${service.toLowerCase()}`;
+        if (out && out.ok !== false && CARD_OPEN.test(String(out.text || ''))) {
+          // (The card is open in the chat and nobody has finished it: the job waits for it twice, then goes on.)
+          const n = (connectWaits.get(key) || 0) + 1;
+          connectWaits.set(key, n);
+          if (n >= CONNECT_WAITS) return `${service} isn’t connected yet: its card is open in the chat and nobody has finished it. Stop waiting for it and go another way now (a connection Kea already has, the service’s public pages in Kea’s browser, a search for another source); do the parts that don’t need it, and say in your result what still does. Call this again later only if nothing else is left.`;
+          return `${service} isn’t connected yet: its card is open in the chat. Do what doesn’t depend on it meanwhile; call this again, with the same input, to see how it went.`;
+        }
+        connectWaits.delete(key);
+        return out;
+      }
     }
   ];
   return { chat, self };

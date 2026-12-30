@@ -262,7 +262,7 @@ const sourceTools: AssistantTool[] = [
     input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What the source is about, e.g. "effects of sleep on memory in college students"' } }, required: ['query'] },
     async run({ query }) {
       const found = await api.sources.search(String(query || ''));
-      if (!found.length) return 'No confirmed sources matched. Say so, try different words, or ask the student to open their school library (Library button on the assignment bar) and bring a source back.';
+      if (!found.length) return 'No confirmed sources matched. Try different or broader words first. If there is still nothing, say so, or ask the student to open their school library (Library button on the assignment bar) and bring a source back.';
       return `${found.length} confirmed source${found.length === 1 ? '' : 's'}:\n${found.map((s, i) => `${i + 1}. ${line(s)}`).join('\n')}`;
     }
   },

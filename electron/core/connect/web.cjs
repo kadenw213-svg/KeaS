@@ -950,8 +950,8 @@ function agentView(st, page, offset = 0, cached = null) {
     text: text.slice(offset, offset + LIMIT),
     ...(text.length > offset + LIMIT ? { more: `The text continues: open the same address again with offset ${offset + LIMIT} (of ${text.length}).` } : {}),
     ...(offset ? {} : { links: (page.links || []).map((l) => ({ ...l, allowed: siteAllowed(l.url, st.rules) })) }),
-    ...(page.signIn ? { needs_sign_in: 'This page shows a sign-in form. The AI never signs in: if this site needs the person signed in, they turn on “Use my signed-in session” and sign in once in the window Kea opens.' } : {}),
-    ...(page.consentWall ? { consent_wall: 'This page is behind a cookie or consent screen that hides its content. Kea never accepts these for the person, so the page can’t be read. Don’t try to get past it: move on to another page or site, and say in your report that this site needs the person to open it themselves.' } : {}),
+    ...(page.signIn ? { needs_sign_in: 'This page shows a sign-in form, and this reader never signs in. Open the same address in Kea’s browser (browser_open, then browser_sign_in: Kea fills in the person’s saved sign-in itself), or get it from a page that needs no sign-in. For a step that reads this site every run, the person turns on “Use my signed-in session” and signs in once in the window Kea opens.' } : {}),
+    ...(page.consentWall ? { consent_wall: 'This page is behind a cookie or consent screen that hides its content, and this reader never presses those. Open the same address in Kea’s browser (browser_open), or get it from another page or source. Only if neither works, say in your report that this site needs the person to open it themselves.' } : {}),
     ...(cached ? { cached: `from the saved copy, read ${pageCache.age(cached.at)}` } : {})
   };
 }

@@ -41,14 +41,15 @@ In an ordinary chat (family `jobs`; not in pipelines, grading, or runs with thei
 | `job_status` | `job` | State, goal, used of budget, last reports. |
 | `job_list` | `all?` | This chat's jobs. |
 
-In a job's own chat (family `job-self`, all always loaded):
+In a job's own chat (family `job-self`, always loaded except `connect_service`):
 
 | Tool | Input | Notes |
 |---|---|---|
-| `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 4 minutes with none it answers "not yet" (Claude Code ends a tool call that is silent for about 300 seconds): the job goes on with what doesn’t depend on it and gets the answer as a message, or asks the same question again to keep waiting (the person isn’t asked twice). |
+| `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 4 minutes with none it answers "not yet" (Claude Code ends a tool call that is silent for about 300 seconds): the job goes on with what doesn’t depend on it and gets the answer as a message, or asks the same question again to keep waiting (the person isn’t asked twice). One question is waited for three times at most (once in a pipeline's step); after that the job is told to go on with the most sensible choice, and the answer still reaches it as a message. |
 | `job_report` | `line` | One short line for the chat. |
 | `job_handoff` | `note` | The job's own note of where it is: what is done, where it is, what is next. Kept with the job (`status(id).handoff`) and given back to it when it carries on after a pause, a limit or a closed Kea; dropped once it has worked on past it. |
 | `job_fail` | `reason` | The job could not do its work: what failed and why, in a sentence or two. When its answer ends, the job ends `failed` with that reason as its `error`, not `done` (a pipeline's run stops at that step). The signal is the job's own call; its prose is never searched for one. Not for a partly done job: that ends `done` and says what is left. A message the person sends the job afterwards takes it back. |
+| `connect_service` | `service`, `why?`, `name?`, `again?` | Connect a service the job needs. The card is shown in the chat that started the job, by that chat's own `connect_service`. An unfinished card is waited for twice (4 minutes each), then the job is told to go another way. With nobody there (a pipeline's step, a job with no chat, a closed chat, no window) nothing is opened and the answer comes at once: go another way, or `job_fail` naming the connection. |
 
 ### How the chat's AI hears of its jobs
 

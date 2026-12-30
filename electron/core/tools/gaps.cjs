@@ -152,7 +152,7 @@ function records(gaps, o = {}) {
       title: 'Note what Kea couldn’t do',
       effect: 'read',
       tags: ['gap', 'missing', 'cant', 'report', 'tool', 'connection'],
-      description: 'Note that Kea couldn’t do what the person asked, and what was missing, so it gets built. Use it once, at the end, only when you could not do the task AND could not build what it needs (save_tool for a missing tool, connect_service for a missing connection): say what they wanted in general terms and exactly what was missing (the tool, the connection, the access, or what stopped you). Not for a request you finished another way, a question, or something the person decided against. Then tell them plainly what you couldn’t do.',
+      description: 'Note that Kea couldn’t do what the person asked, and what was missing, so it gets built. Use it once, at the end, only when you could not do the task after trying the other ways (another tool, a search for how it is done, the page itself in Kea’s browser) AND could not build what it needs (save_tool for a missing tool, connect_service for a missing connection): say what they wanted in general terms and exactly what was missing (the tool, the connection, the access, or what stopped you). Not for a request you finished another way, a question, or something the person decided against. Then tell them plainly what you couldn’t do.',
       input_schema: {
         type: 'object',
         properties: {

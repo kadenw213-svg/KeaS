@@ -93,3 +93,39 @@ test('Up to 3 questions in one card: answered together, a blank one counts as sk
   A.answerAsk('t3', chats.t3.items.at(-1).id, null);
   assert.match(await q, /skipped these questions/);
 });
+
+// (Owner, 2026-12-29: after one "wasn't connected" the AI stopped and told the person what wouldn't work. A card that
+// was skipped, or a Google page that was closed, is not the end of the work: the answer names the other ways.)
+test('connect_service: a skipped card names the other ways to go on; Google connected but short of a permission is asked again with again: true', async () => {
+  let connects = 0;
+  let fail = false;
+  const env = {
+    services: async () => [{ id: 'elevenlabs', name: 'ElevenLabs', connName: 'ElevenLabs API key', kind: 'key', group: 'voice' }],
+    saved: async () => [],
+    mcpServers: () => [],
+    google: {
+      status: async () => ({ signedIn: true, email: 'dana@example.com' }),
+      connect: async () => {
+        connects++;
+        if (fail) throw new Error('the person closed Google’s page');
+        return { email: 'dana@example.com' };
+      }
+    }
+  };
+  const tool = A.connectTool('t9', env);
+  assert.match(await tool.run({ service: 'Google' }, () => false), /^Already connected: Google \(dana@example\.com\)/);
+  assert.equal(connects, 0);
+  assert.match(await tool.run({ service: 'Google', again: true }, () => false), /^Connected: Google \(dana@example\.com\)/);
+  assert.equal(connects, 1, 'Google is asked for its permissions again');
+  fail = true;
+  const closed = await tool.run({ service: 'Google', again: true }, () => false);
+  assert.match(closed, /^Google wasn’t connected: the person closed Google’s page\. Don’t open Google’s page again unless the person asks\. Do what can be done without it/);
+  assert.doesNotMatch(closed, /say what won’t work without it/);
+
+  const p = tool.run({ service: 'ElevenLabs', why: 'for the voice-over' }, () => false);
+  await tick();
+  assert.equal(chats.t9.items.at(-1).ask.connect.service, 'elevenlabs');
+  A.answerAsk('t9', chats.t9.items.at(-1).id, null);
+  const skipped = await p;
+  assert.match(skipped, /^ElevenLabs wasn’t connected .*Don’t show the card again unless they ask\. Do what can be done without it \(another connection or tool that reaches the same thing, the service’s public pages in Kea’s browser, a search\), and say plainly what still needs ElevenLabs\.$/);
+});

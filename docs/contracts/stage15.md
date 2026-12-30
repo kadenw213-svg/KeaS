@@ -80,7 +80,7 @@ is needed. Since Stage 15 it is only for:
 - a consent that is theirs (OAuth's Allow);
 - a code when Kea has no way to get it (section 3).
 
-A wait lasts at most four minutes per tool call and answers "not yet"; the same call made again goes on waiting.
+A wait lasts at most four minutes per tool call and answers "not yet"; the same call made again goes on waiting. The "not yet" tells the AI to do what doesn't depend on the answer meanwhile and to get it another way if it can. A background job waits for one question three times at most, a pipeline's step once, and a job's Connect card twice; then it is told to go on (`docs/contracts/stage10.md`). A tool's failure that sends the person to Settings for a missing connection is given to the AI with one more sentence: it can connect it itself with `connect_service`.
 
 ## 5. The access order, and site adapters
 

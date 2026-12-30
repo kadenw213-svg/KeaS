@@ -212,7 +212,7 @@ test('every tool call has a time limit; a read that failed in a passing way is t
     const call = (id) => tools.call(scope, id, {}, { chat: 'limits' });
     const slow = await call('s15_hangs');
     assert.equal(slow.ok, false);
-    assert.match(slow.text, /“Read the slow thing” didn’t answer in .*so Kea stopped waiting for it\. Try once more, or get this another way\./);
+    assert.match(slow.text, /“Read the slow thing” didn’t answer in .*so Kea stopped waiting for it\. Try once more, or get this another way: another tool \(find_tools\), the service’s own API, the page read as text\./);
     assert.equal(reads, 2, 'a read that timed out was tried once more');
     assert.deepEqual(await call('s15_flaky').then((r) => [r.ok, r.text]), [true, 'Here it is.']);
     assert.equal(flaky, 2);

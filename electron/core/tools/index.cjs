@@ -16,8 +16,14 @@ let deps = { getWindow: () => null, log: () => {} };
 const asks = new Map(); // askId -> { resolve, timer, sender }
 // Waits for the person that answered "not yet": chat, tool and input -> { callId, chat, p } (see call()).
 const held = new Map();
-const STILL_WAITING = 'The person hasn’t answered yet; it is still open in the chat. Nothing is wrong: make the same call again, with the same input, to keep waiting.';
+const STILL_WAITING = 'The person hasn’t answered yet; it is still open in the chat. Nothing is wrong. Meanwhile do what doesn’t depend on it, and get it another way if you can (look it up, search, another tool). To keep waiting, make the same call again, with the same input.';
 let personWaitMs = 4 * 60000;
+const CONNECT = 'connect_service';
+const SETTINGS_WORDS = /Settings → (Connections|Google account)/;
+// (A sign-in that ran out, a service's own sign-in, a switch the person set: theirs, in Settings.)
+const NOT_THE_AIS = /sign in again|sign-in again|Sign in with a service|switched (it|this connector) off|Press Refresh/i;
+const CONNECT_GOOGLE = `You can do this yourself, without sending the person to Settings: ${CONNECT} with service "Google" (and again: true when Google is already connected) asks Google for it; then make this call again.`;
+const CONNECT_IT = `You can do this yourself, without sending the person to Settings: ${CONNECT} with the service’s name (and \`name\`, when a particular connection name is looked for) sets it up; then make this call again.`;
 const running = new Map(); // callId -> { chat, scope }
 const ASK_MS = 25 * 60_000;
 
@@ -36,7 +42,7 @@ function within(promise, ms) {
   return Promise.race([promise, new Promise((res) => (t = setTimeout(() => res(TIMED_OUT), ms)))]).finally(() => clearTimeout(t));
 }
 const secondsWords = (ms) => (ms >= 120_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`);
-const tookTooLong = (record, ms) => `“${record.title}” didn’t answer in ${secondsWords(ms)}, so Kea stopped waiting for it. ${record.effect === 'read' ? 'Try once more, or get this another way.' : 'It may still have gone through: check before doing it again.'}`;
+const tookTooLong = (record, ms) => `“${record.title}” didn’t answer in ${secondsWords(ms)}, so Kea stopped waiting for it. ${record.effect === 'read' ? 'Try once more, or get this another way: another tool (find_tools), the service’s own API, the page read as text.' : 'It may still have gone through: check before doing it again.'}`;
 /** Run a main-process or sandbox tool inside its time limit, a read once more when it failed in a passing way. */
 async function runGuarded(record, run) {
   const ms = limitOf(record);
@@ -181,7 +187,17 @@ const find = (scope = {}, query = '', opts = {}) => registry.find(scope, query, 
  * Run one tool for a scope, through the gate. Never throws: → { ok, text, image? }.
  * `chat`: the chat a question would be asked in (none: an unattended run). `callId`: to stop it with stop().
  */
-async function call(scope = {}, name, input, { chat = '', callId = crypto.randomUUID(), pass = '' } = {}) {
+async function call(scope = {}, name, input, opts = {}) {
+  const out = await callOnce(scope, name, input, opts);
+  // (A tool's words for a missing connection are written for the person, "… in Settings → Connections". The AI is
+  // told it can connect it itself, when the chat has the tool for that: it never sends the person to Settings.)
+  if (!out.ok && SETTINGS_WORDS.test(out.text) && !NOT_THE_AIS.test(out.text) && !out.text.includes(CONNECT) && String(name || '') !== CONNECT) {
+    const has = await Promise.resolve(registry.get(scope, CONNECT)).catch(() => null);
+    if (has) return { ...out, text: `${out.text} ${/Settings → Google account/.test(out.text) ? CONNECT_GOOGLE : CONNECT_IT}` };
+  }
+  return out;
+}
+async function callOnce(scope = {}, name, input, { chat = '', callId = crypto.randomUUID(), pass = '' } = {}) {
   // (A pass is used once, and only the outbox has one: never from the window or a tool.)
   const approved = !!pass && passes.delete(pass);
   const started = Date.now();
@@ -330,4 +346,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, jobOf: (chat) => ({ title: jobChats.titleOf(chat) || '', kind: jobChats.kindOf(chat) || '' }), said: (chat) => said.get(String(chat || '')) || '', saidLately: (chat) => (said.has(String(chat || '')) ? (recent.get(String(chat || '')) || []).join('\n') : ''), personAt, _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, STILL_WAITING, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, jobOf: (chat) => ({ title: jobChats.titleOf(chat) || '', kind: jobChats.kindOf(chat) || '' }), said: (chat) => said.get(String(chat || '')) || '', saidLately: (chat) => (said.has(String(chat || '')) ? (recent.get(String(chat || '')) || []).join('\n') : ''), personAt, _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
